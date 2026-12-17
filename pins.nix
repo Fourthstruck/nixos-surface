@@ -10,8 +10,39 @@
   stateVersion = "26.05";
 
   surface = {
-    module = "microsoft/surface-pro/9";
+    defaultTarget = "surface-pro-9";
     kernelVersion = "stable";
+
+    # Hardware modules from the pinned nixos-hardware revision. All current
+    # targets share microsoft/surface/common and evaluate to the same stock
+    # Surface-patched kernel, but each target is evaluated independently so a
+    # future module with a distinct kernel derivation is still built and cached.
+    targets = {
+      surface-pro-9 = {
+        module = "microsoft/surface-pro/9";
+        description = "Microsoft Surface Pro 9";
+      };
+
+      surface-pro-3 = {
+        module = "microsoft/surface-pro/3";
+        description = "Microsoft Surface Pro 3";
+      };
+
+      surface-pro-intel = {
+        module = "microsoft/surface/surface-pro-intel";
+        description = "Microsoft Surface Pro (generic Intel range)";
+      };
+
+      surface-go = {
+        module = "microsoft/surface/surface-go";
+        description = "Microsoft Surface Go (Go 1 and compatible Go range)";
+      };
+
+      surface-laptop-amd = {
+        module = "microsoft/surface/surface-laptop-amd";
+        description = "Microsoft Surface Laptop (AMD range)";
+      };
+    };
   };
 
   nixpkgs = {

@@ -18,20 +18,50 @@ driver-trimming patches or other kernel configuration changes.
 
 ## License
 
-Licensed under the GNU General Public License v2.0 only (`GPL-2.0-only`), the
-same license as the Linux kernel. See [`LICENSE`](LICENSE).
+This repository's own files are licensed under the GNU General Public License
+v2.0 only (`GPL-2.0-only`), the same license as the Linux kernel. See
+[`LICENSE`](LICENSE).
+
+The distribution is license-compatible with its build inputs:
+
+- **Linux kernel and cached kernel binaries:** `GPL-2.0-only`. The
+  `linux-surface` patches are distributed under the kernel's GPL-2.0 terms or
+  the licenses stated inside individual patches (`GPL-2.0-only` or
+  `GPL-2.0-or-later`), all compatible with `GPL-2.0-only`.
+- **Nixpkgs:** MIT.
+- **nixos-hardware:** CC0-1.0.
+
+Prebuilt kernel outputs published to the GitHub Release are GPL-2.0-only
+binaries. Their corresponding source is the upstream Linux kernel release plus
+the pinned `linux-surface` patches and the Nixpkgs/nixos-hardware build inputs
+recorded in [`pins.nix`](pins.nix) and `nixos-hardware`; the build and module
+scripts are in this repository. Do not add non-GPL-compatible code, blobs, or
+trimming changes to this repository or its cache.
 
 ## Supported hardware
 
-Only the Surface Pro 9 is supported and cached by this repository for now:
+This repository supports the Microsoft Surface modules provided by the pinned
+`nixos-hardware` revision:
 
-| Device | `nixos-hardware` module | Status |
-|---|---|---|
-| Microsoft Surface Pro 9 | `microsoft/surface-pro/9` | Supported and cached |
-| Other Microsoft Surface models | other `nixos-hardware` modules | Not built or cached here yet |
+| Device / range | `nixos-hardware` module | Target name | Status |
+|---|---|---|---|
+| Microsoft Surface Pro 9 | `microsoft/surface-pro/9` | `surface-pro-9` | Supported and cached (default) |
+| Microsoft Surface Pro 3 | `microsoft/surface-pro/3` | `surface-pro-3` | Supported and cached |
+| Microsoft Surface Pro (generic Intel range) | `microsoft/surface/surface-pro-intel` | `surface-pro-intel` | Supported and cached |
+| Microsoft Surface Go (Go 1 and compatible range) | `microsoft/surface/surface-go` | `surface-go` | Supported and cached |
+| Microsoft Surface Laptop (AMD range) | `microsoft/surface/surface-laptop-amd` | `surface-laptop-amd` | Supported and cached |
 
-Supporting another Surface model requires adding its `nixos-hardware` module to
-this repository's pins/evaluation and building a new cached kernel in CI.
+All of these modules import `microsoft/surface/common`, so for the current
+baseline they evaluate to the same stock Surface-patched kernel derivation and
+share one cached build. The flake, module, and CI evaluate every target
+independently so a future hardware module with a different kernel derivation is
+still built, signed, and published. Support here means the upstream
+`nixos-hardware` module and cached kernel are available; this repository has not
+tested every device on physical hardware.
+
+Other Surface models not covered by one of these `nixos-hardware` modules are
+not configured here yet. Adding one requires adding its module to `pins.nix`
+and validating evaluation in CI.
 
 ## Current baseline
 
@@ -42,29 +72,34 @@ Validated 2026-12-17:
 | NixOS / nixpkgs | 26.05 stable channel (`26.05.15439.9aa1957a9779`) |
 | nixpkgs revision | `9aa1957a97793db1ac0df0b9f6a9d1da286a24f9` |
 | nixos-hardware revision | `30df15cf202a5afb53eb10139ae6b8dc7ab2c920` |
-| Surface module | `microsoft/surface-pro/9` |
+| Surface targets | `surface-pro-9` (default), `surface-pro-3`, `surface-pro-intel`, `surface-go`, `surface-laptop-amd` |
 | `hardware.microsoft-surface.kernelVersion` | `"stable"` (Surface-patched Linux `7.3.1`) |
 | Kernel outputs | `out`, `modules`, `dev` |
 
-All pins live in [`pins.nix`](pins.nix). The flake package, the NixOS module,
-and `default.nix` all evaluate the same derivation from those pins.
+All pins live in [`pins.nix`](pins.nix). For the current baseline every target
+evaluates to the same derivation, and the flake package, NixOS module,
+`default.nix`, and per-target flake packages all reference it.
 
 ## Repository layout
 
-- `pins.nix` — pinned source URLs, revisions, hashes, and Surface options.
-- `kernel.nix` — evaluates the pinned NixOS configuration and returns the
-  Surface kernel `linuxPackages` set.
-- `module.nix` — NixOS module that sets `boot.kernelPackages` to that cached
-  package set and adds the GitHub Releases binary cache from `cache.nix` to
-  `nix.settings`; works with or without flakes.
+- `pins.nix` — pinned source URLs, revisions, hashes, and the supported Surface
+  hardware targets.
+- `kernel.nix` — evaluates the pinned NixOS configuration for one hardware
+  target and returns its Surface kernel `linuxPackages` set.
+- `module.nix` — NixOS module that sets `boot.kernelPackages` to a cached target
+  kernel package set and adds the GitHub Releases binary cache from `cache.nix`
+  to `nix.settings`; works with or without flakes.
 - `cache.nix` — public GitHub Releases cache URL and signing public key.
-- `flake.nix` — exposes `packages`, `legacyPackages`, and `nixosModules`.
-- `default.nix` — returns the pinned `linuxPackages` set for plain Nix imports.
-- `scripts/check-eval.sh` — confirms the flake package is the Surface-patched
-  kernel (evaluation only, no compile).
+- `flake.nix` — exposes `packages`, per-target packages, `legacyPackages`, and
+  `nixosModules`.
+- `default.nix` — returns the default target's pinned `linuxPackages` set for
+  plain Nix imports.
+- `scripts/check-eval.sh` — confirms every supported target evaluates to a
+  Surface-patched kernel (evaluation only, no compile).
 - `.github/workflows/build.yml` — validates every push/PR, manual dispatch,
-  and daily schedule; builds, signs, and publishes all kernel outputs to a
-  GitHub Release when the release cache is missing or outdated.
+  and the daily schedule; builds, signs, and publishes all supported target
+  outputs when the release cache is missing or outdated, and queues follow-up
+  runs when `main` advances during a long build.
 - `.github/ISSUE_TEMPLATE/` — bug, enhancement, hardware-support, and
   kernel-pin issue forms with automatic category labels.
 - `CODE_OF_CONDUCT.md` — community expectations, including AI-assisted
@@ -94,21 +129,33 @@ GitHub credentials.
 
 The workflow needs no repository variables. It uses the automatic
 `GITHUB_TOKEN` with `contents: write` permission to create/update the release,
-and `NIX_CACHE_SIGNING_KEY` for signing. If the signing key is ever rotated,
-update `cache.nix`, the workflow's `extra-trusted-public-keys`, and the GitHub
-secret together.
+`actions: write` permission to queue a follow-up run when needed, and
+`NIX_CACHE_SIGNING_KEY` for signing. If the signing key is ever rotated, update
+`cache.nix`, the workflow's `extra-trusted-public-keys`, and the GitHub secret
+together.
 
 The `validate` job runs on pushes, pull requests, manual dispatches, and the
-daily schedule (04:17 UTC). The `build` job runs for non-PR events only: it
-validates first, substitutes from the existing release cache when available,
-otherwise compiles the kernel. Before signing or uploading, it checks whether
-the release already contains `nix-cache-info`, the NAR asset for every kernel
-output, and `.narinfo` files with valid signatures from the current public key.
-If the cache is complete, signing, assembly, and upload are skipped, so a daily
-run is only a short cache-health check. If anything is missing or the signing
-key changed, the workflow signs, assembles, and uploads the assets. The first
-build on a fresh pin set takes a while; later pushes and scheduled runs with
-unchanged pins reuse the cache.
+daily schedule (22:00 EST / 03:00 UTC; 23:00 EDT during daylight saving time).
+The `build` job runs for non-PR events only: it validates first, evaluates all
+supported hardware targets, substitutes from the existing release cache when
+available, and otherwise compiles missing outputs sequentially (`--max-jobs 1`).
+Before signing or uploading, it checks whether the release already contains
+`nix-cache-info`, the NAR asset for every kernel output, and `.narinfo` files
+with valid signatures from the current public key. If the cache is complete,
+signing, assembly, and upload are skipped, so a daily run with no new work is
+only a short cache-health check. If anything is missing or the signing key
+changed, the workflow signs, assembles, and uploads the assets. The first build
+on a fresh pin set takes a while; later pushes and scheduled runs with unchanged
+pins reuse the cache.
+
+The workflow concurrency group allows only one active run for `main` and keeps
+queued runs pending instead of cancelling active work. After a successful run,
+if `main` advanced to a newer commit while the run was active and no queued run
+already exists, the workflow dispatches a follow-up run for `main`. That chains
+builds until the latest `main` is cached, so updates outpace a long kernel
+compile without dropping the next build. A daily scheduled run that arrives
+while another run is active waits for that run to finish rather than
+interrupting it.
 
 GitHub disables scheduled workflows after 60 days without repository activity;
 re-enable the schedule from the Actions tab or push a commit if the repository
@@ -193,6 +240,26 @@ The module forces `boot.kernelPackages` to that pinned package set; it does not
 provide the rest of nixos-hardware's Surface tweaks (kernel parameters,
 firmware, sensors, etc.), so keep importing the nixos-hardware Surface module.
 
+For a device other than the default Surface Pro 9, import the matching
+`nixos-hardware` module from the support table and optionally set the target
+name:
+
+```nix
+imports = [
+  "${nixos-hardware}/microsoft/surface/surface-go"
+  surface-kernel-cache.nixosModules.default
+];
+
+hardware.surface-kernel-cache.enable = true;
+hardware.surface-kernel-cache.target = "surface-go";
+hardware.microsoft-surface.kernelVersion = "stable";
+```
+
+`hardware.surface-kernel-cache.target` defaults to `surface-pro-9`. All current
+hardware targets share the same stock kernel derivation, but selecting the
+target keeps the configuration explicit if a future target needs a separate
+cached kernel.
+
 ### Manual substituter configuration
 
 If you disable `configureSubstituter` or want to configure NixOS manually:
@@ -242,9 +309,11 @@ and cache paths.
   cache account. The trade-off is that the repository must be public, the
   release assets are flat files, and the project carries the small signing and
   upload steps in its workflow instead of using a hosted cache CLI.
-- **CI compile time:** Pins only need rebuilding when `pins.nix` changes. The
-  cached kernel is the full stock Surface kernel, including all drivers and
-  debug info, so a new pin's first CI build is long.
+- **CI compile time:** Pins only need rebuilding when `pins.nix` changes or a
+  new hardware target needs a distinct kernel derivation. The cached kernel is
+  the full stock Surface kernel, including all drivers and debug info, so a new
+  pin's first CI build is long. All current Surface targets share one kernel
+  derivation.
 - **Out-of-tree kernel modules:** Packages such as ZFS or NVIDIA modules are
   built against the consumer's kernel package set and are not covered by this
   cache; they still compile locally if enabled.

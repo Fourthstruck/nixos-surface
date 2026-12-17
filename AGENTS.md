@@ -43,7 +43,8 @@ pipeline for the stock nixos-hardware Surface kernel.
 - nixpkgs tarball sha256: `0ylixxka8if69x4q3iyx35dmvxlvi8hfwmkv4mk8mcl43z3vjmlz`
 - nixos-hardware: `30df15cf202a5afb53eb10139ae6b8dc7ab2c920`
 - nixos-hardware tarball sha256: `1byzvh26yvvabh7xjpdx6j2fa731c7gg3zqcv55wkaxqzn8ci2pl`
-- Surface module: `microsoft/surface-pro/9`
+- Surface targets: `surface-pro-9` (default), `surface-pro-3`,
+  `surface-pro-intel`, `surface-go`, `surface-laptop-amd` from `pins.surface.targets`
 - Kernel version option: `"stable"` -> Surface-patched Linux `7.3.1`
 - Evaluated kernel derivation:
   `/nix/store/kp1j6jcw7fr69ll72h8qhkfggxsajp93-linux-7.3.1.drv`
@@ -59,7 +60,10 @@ pipeline for the stock nixos-hardware Surface kernel.
 The package evaluation matches the kernel derivation that was previously
 compiled and booted on the owner's Surface Pro 9 (out and modules outputs were
 already present locally). `dev` was not built locally; CI builds all outputs
-with `nix build '.#linux-surface^*'`.
+for every supported target with per-target packages (`nix build '.#linux-surface^*'`
+builds the default target; CI enumerates all target packages). All five pinned
+`nixos-hardware` Surface modules currently evaluate to the same derivation
+because they all import `microsoft/surface/common`.
 
 ## How cache hits work
 
@@ -80,43 +84,57 @@ only the kernel's own derivation needs to match the cache.
 ## File map
 
 - `pins.nix`: single source of truth for source URLs/revisions/hashes,
-  `surface.module`, `surface.kernelVersion`, `system`, and `stateVersion`.
-  `sha256` values are unpacked tarball hashes accepted by
+  `surface.defaultTarget`, `surface.targets` (target name -> nixos-hardware
+  module and description), `surface.kernelVersion`, `system`, and
+  `stateVersion`. `sha256` values are unpacked tarball hashes accepted by
   `builtins.fetchTarball`.
 - `kernel.nix`: fetches the pinned sources, imports the pinned Nixpkgs NixOS
-  evaluator with the nixos-hardware Surface module plus a minimal evaluation
-  scaffold, and returns `config.boot.kernelPackages`.
+  evaluator with the selected target's nixos-hardware Surface module plus a
+  minimal evaluation scaffold, and returns `config.boot.kernelPackages`.
 - `cache.nix`: public GitHub Releases binary cache metadata (`url`, `publicKey`).
   Empty strings disable automatic substituter configuration.
-- `module.nix`: defines `hardware.surface-kernel-cache.enable` and
-  `hardware.surface-kernel-cache.configureSubstituter` (default `true`).
-  Forces `boot.kernelPackages` to the pinned `linuxPackages`; when enabled and
-  cache metadata is present, adds the cache to `nix.settings.substituters` and
-  `nix.settings.trusted-public-keys`. The assertions check the system matches
-  `pins.system`.
+- `module.nix`: defines `hardware.surface-kernel-cache.enable`,
+  `hardware.surface-kernel-cache.target` (defaults to `surface.defaultTarget`),
+  and `hardware.surface-kernel-cache.configureSubstituter` (default `true`).
+  Forces `boot.kernelPackages` to the selected target's pinned
+  `linuxPackages`; when enabled and cache metadata is present, adds the cache
+  to `nix.settings.substituters` and `nix.settings.trusted-public-keys`. The
+  assertions check the system matches `pins.system`.
 - `flake.nix`: exposes:
-  - `packages.x86_64-linux.default` and `.linux-surface` = kernel derivation
-  - `legacyPackages.x86_64-linux.linuxPackages` = full linuxPackages set
+  - `packages.x86_64-linux.default` and `.linux-surface` = default target kernel
+  - `packages.x86_64-linux.<target>` = kernel for each entry in
+    `pins.surface.targets`
+  - `legacyPackages.x86_64-linux.linuxPackages` = full default
+    `linuxPackages` set
   - `nixosModules.default` and `.surface-kernel-cache` = `module.nix`
-- `default.nix`: returns the pinned `linuxPackages` for plain Nix imports.
-- `scripts/check-eval.sh`: fast flake evaluation check confirming the kernel
-  name and Surface patches are present.
+- `default.nix`: returns the default target's pinned `linuxPackages` for plain
+  Nix imports.
+- `scripts/check-eval.sh`: fast flake evaluation check confirming every target
+  package evaluates to a kernel with the expected name and Surface patches.
 - `.github/workflows/build.yml`:
   - Triggers on pushes to `main` (excluding docs-only paths), pull requests,
-    manual dispatch, and daily at 04:17 UTC (`schedule`).
+    manual dispatch, and daily at 22:00 EST / 03:00 UTC (`schedule`; 23:00 EDT
+    during daylight saving time).
   - `validate` runs on all triggers: installs Nix and runs
     `scripts/check-eval.sh` (no kernel compile).
-  - `build` runs after validation for non-PR events with `contents: write`. It
-    configures the existing release cache as a substituter, builds/substitutes
-    all kernel outputs with `nix build '.#linux-surface^*'`, and checks whether
-    the release already has `nix-cache-info`, the NAR asset referenced by each
-    output's `.narinfo`, and valid signatures from the current public key. If
-    complete, signing, assembly, and upload are skipped. Otherwise it signs the
-    outputs using `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary
-    cache, rewrites `nar/` URLs to flat asset names, and uploads the assets to
-    the `kernel-cache` GitHub Release via `gh release create`/`gh release
-    upload`. The signature verification also makes a signing-key rotation
-    republish existing paths automatically once the public key is updated.
+  - `build` runs after validation for non-PR events with `contents: write` and
+    `actions: write`. It configures the existing release cache as a
+    substituter, enumerates all per-target flake packages, builds/substitutes
+    all output paths with `nix build --max-jobs 1 ... '^'` (deduplicated with
+    `sort -u`), and checks whether the release already has `nix-cache-info`,
+    the NAR asset referenced by each output's `.narinfo`, and valid signatures
+    from the current public key. If complete, signing, assembly, and upload are
+    skipped. Otherwise it signs the outputs using `NIX_CACHE_SIGNING_KEY`,
+    assembles a flat `file://` binary cache, rewrites `nar/` URLs to flat asset
+    names, and uploads the assets to the `kernel-cache` GitHub Release via
+    `gh release create`/`gh release upload`. The signature verification also
+    makes a signing-key rotation republish existing paths automatically once
+    the public key is updated.
+  - Concurrency uses a single group per ref with `cancel-in-progress: false`, so
+    active work is never interrupted. After a successful run, if `main` moved
+    to a newer commit while the run was active and no run is already queued,
+    the workflow dispatches a follow-up `build.yml` run for `main`; this chains
+    builds until the latest `main` cache is complete.
 - `.github/ISSUE_TEMPLATE/`: issue forms for bugs, enhancements, hardware
   support, and kernel pin updates; templates apply `bug`, `enhancement`,
   `hardware`, `kernel`, and `cache` labels.
@@ -255,7 +273,8 @@ older commits keep substituting.
      machine or the commit of the `nixos-26.05` channel.
    - Pick a nixos-hardware revision whose `microsoft/surface/common/default.nix`
      has the desired Surface kernel version under `supportedKernels` and whose
-     files still live at `microsoft/surface-pro/9`.
+     supported Surface module paths still exist (compare against
+     `pins.surface.targets`).
    - Update `pins.nix` revisions, URLs, and compute both hashes:
 
      ```sh
@@ -273,7 +292,8 @@ older commits keep substituting.
    minimal evaluation scaffold; it does not affect the kernel derivation.
 3. Check that `module.nix` and `kernel.nix` still parse and evaluate with the
    new sources. Optional module hooks differ between nixos-hardware revisions;
-   if the Surface module path changes, update `pins.surface.module`.
+   if Surface module paths change, update `pins.surface.targets` (and add or
+   remove targets there when hardware support changes).
 4. Commit and push to `main` (or run the workflow manually). CI builds, signs,
    and uploads the new assets to the same `kernel-cache` release.
 5. Watch the workflow finish successfully and confirm the new paths are present
@@ -291,12 +311,13 @@ older commits keep substituting.
   `kernel-cache` release does not exist yet, or the first CI build has not
   uploaded assets.
 - **CI has no uploads / release fails:** the secret `NIX_CACHE_SIGNING_KEY` is
-  missing, or the workflow lacks `contents: write` permission.
+  missing, or the workflow lacks `contents: write` permission. If follow-up
+  queueing fails, check that the workflow has `actions: write` permission.
 - **Signature verification fails:** `cache.nix` and the workflow's
   `extra-trusted-public-keys` do not match the current signing key, or the
   release assets were overwritten with unsigned paths; re-run the workflow.
 - **Surface patches missing:** `scripts/check-eval.sh` fails or patches list is
-  wrong; check `pins.surface.module` and the nixos-hardware revision.
+  wrong; check `pins.surface.targets` and the nixos-hardware revision.
 - **Hundreds of "unused option" warnings:** expected with nixos-hardware's
   `ignoreConfigErrors = true`; this repository does not disable options, so a
   warning usually means an upstream config symbol was renamed or removed, not a

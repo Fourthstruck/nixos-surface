@@ -12,8 +12,8 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    # Daily health/refresh check at 04:17 UTC.
-    - cron: '17 4 * * *'
+    # Daily at 22:00 EST (03:00 UTC); this is 23:00 EDT during daylight saving.
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
@@ -46,6 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
+      actions: write
       contents: write
     steps:
       - uses: actions/checkout@v7
@@ -70,9 +71,24 @@ jobs:
             extra-substituters = https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache
             extra-trusted-public-keys = fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=
 
-      - name: Build Surface kernel (all outputs)
+      - name: Build Surface kernel outputs (all supported hardware)
         run: |
-          nix build --print-out-paths --print-build-logs --no-link '.#linux-surface^*' \
+          set -euo pipefail
+          mapfile -t target_packages < <(
+            nix eval --json .#packages.x86_64-linux \
+              --apply 'pkgs: builtins.filter (name: name != "default" && name != "linux-surface") (builtins.attrNames pkgs)' |
+            python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin)))'
+          )
+          test "${#target_packages[@]}" -gt 0
+
+          installables=()
+          for name in "${target_packages[@]}"; do
+            installables+=(".#packages.x86_64-linux.${name}^*")
+          done
+
+          nix build --max-jobs 1 --print-out-paths --print-build-logs --no-link \
+            "${installables[@]}" \
+            | sort -u \
             | tee "$RUNNER_TEMP/kernel-paths.txt"
           test -s "$RUNNER_TEMP/kernel-paths.txt"
 
@@ -198,3 +214,26 @@ jobs:
               --notes "Nix binary cache assets for the pinned Surface-patched kernel. The consumer module uses https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache as a substituter. Assets are hash-addressed and must not be edited manually." \
               "${assets[@]}"
           fi
+
+      - name: Queue follow-up build if main advanced
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote_head="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [ -z "$remote_head" ]; then
+            echo "Could not determine remote main; skipping follow-up check."
+            exit 0
+          fi
+          if [ "$remote_head" = "$GITHUB_SHA" ]; then
+            echo "Main is unchanged at $GITHUB_SHA; nothing left to queue."
+            exit 0
+          fi
+          queued="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --branch main --limit 30 --json status --jq '[.[] | select(.status == "queued" or .status == "waiting" or .status == "pending")] | length')"
+          if [ "$queued" -gt 0 ]; then
+            echo "Main advanced to $remote_head; $queued queued run(s) already cover the next build."
+            exit 0
+          fi
+          echo "Main advanced from $GITHUB_SHA to $remote_head; queueing a follow-up build."
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -4,17 +4,21 @@
   outputs = { self }:
     let
       pins = import ./pins.nix;
-      linuxPackages = import ./kernel.nix { inherit pins; };
-      kernel = linuxPackages.kernel;
+      kernelFor = target: (import ./kernel.nix { inherit pins target; }).kernel;
+      defaultKernel = kernelFor pins.surface.defaultTarget;
+      targetPackages = builtins.listToAttrs (map (name: {
+        inherit name;
+        value = kernelFor name;
+      }) (builtins.attrNames pins.surface.targets));
     in
     {
-      packages.${pins.system} = {
-        default = kernel;
-        linux-surface = kernel;
+      packages.${pins.system} = targetPackages // {
+        default = defaultKernel;
+        linux-surface = defaultKernel;
       };
 
       legacyPackages.${pins.system} = {
-        linuxPackages = linuxPackages;
+        linuxPackages = import ./kernel.nix { inherit pins; };
       };
 
       nixosModules.default = ./module.nix;

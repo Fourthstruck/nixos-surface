@@ -23,4 +23,4 @@ body:
     id: testing
     attributes:
       label: Testing status
-      description: Note whether the new kernel was tested on a Surface Pro 9 and what remains untested.
+      description: Note whether the new kernel was tested on supported Surface hardware and what remains untested.

@@ -4,7 +4,10 @@ let
   cfg = config.hardware.surface-kernel-cache;
   pins = import ./pins.nix;
   cache = import ./cache.nix;
-  linuxPackages = import ./kernel.nix { inherit pins; };
+  linuxPackages = import ./kernel.nix {
+    inherit pins;
+    target = cfg.target;
+  };
 
   cacheConfigured = cache.url != "" && cache.publicKey != "";
 in
@@ -13,6 +16,17 @@ in
     enable = lib.mkEnableOption (
       "use the prebuilt Surface-patched kernel package set pinned by nixos-surface-kernel-cache"
     );
+
+    target = lib.mkOption {
+      type = lib.types.enum (builtins.attrNames pins.surface.targets);
+      default = pins.surface.defaultTarget;
+      description = ''
+        Supported Surface hardware target from this repository's `pins.nix`.
+        All currently supported nixos-hardware Surface modules share the same
+        stock kernel derivation, but this selects the target whose pinned
+        kernel package set is used.
+      '';
+    };
 
     configureSubstituter = lib.mkOption {
       type = lib.types.bool;

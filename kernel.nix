@@ -1,9 +1,14 @@
-# Evaluate the NixOS Surface kernel package set using only the pinned inputs
+# Evaluate a NixOS Surface kernel package set using only the pinned inputs
 # from pins.nix. The returned attribute set is the same linuxPackages value
 # nixos-hardware exposes as boot.kernelPackages, so a NixOS module can assign
 # it to boot.kernelPackages and CI can build linuxPackages.kernel from it.
-{ pins ? import ./pins.nix }:
+{ pins ? import ./pins.nix
+, target ? pins.surface.defaultTarget
+}:
 let
+  surfaceTarget = pins.surface.targets.${target};
+  kernelVersion = surfaceTarget.kernelVersion or pins.surface.kernelVersion;
+
   nixpkgsSrc = builtins.fetchTarball {
     url = pins.nixpkgs.url;
     sha256 = pins.nixpkgs.sha256;
@@ -19,10 +24,10 @@ let
       { modulesPath, ... }:
       {
         imports = [
-          "${nixosHardwareSrc}/${pins.surface.module}"
+          "${nixosHardwareSrc}/${surfaceTarget.module}"
         ];
 
-        hardware.microsoft-surface.kernelVersion = pins.surface.kernelVersion;
+        hardware.microsoft-surface.kernelVersion = kernelVersion;
 
         nixpkgs.hostPlatform = pins.system;
         system.stateVersion = pins.stateVersion;
