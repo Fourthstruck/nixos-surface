@@ -1,11 +1,8 @@
-# Public binary cache metadata written by CI.
+# Public binary cache metadata used by module.nix.
 #
-# Populate these after creating the Cachix cache; leave empty until then and
-# the NixOS module will skip adding cache settings automatically.
+# GitHub Releases stores the flat Nix binary cache assets produced by CI under
+# the fixed `kernel-cache` release tag, so this URL stays stable as pins change.
 {
-  # e.g. "https://fourthstruck.cachix.org"
-  url = "";
-
-  # e.g. "fourthstruck.cachix.org-1:..."
-  publicKey = "";
+  url = "https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache";
+  publicKey = "fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=";
 }
