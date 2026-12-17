@@ -342,6 +342,6 @@ include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
 ## AI attribution
 
 This repository was created and is maintained with assistance from
-**DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`, via OpenCode).
+**DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`).
 AI-assisted commits use the git identity
 `deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
