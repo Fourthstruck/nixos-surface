@@ -1,19 +1,25 @@
 # nixos-surface-kernel-cache
 
-A small flake and NixOS module for precompiling the NixOS Surface-patched
-kernel in CI and publishing it to a binary cache.
+A small public flake and NixOS module for precompiling the NixOS Surface-patched
+kernel in CI and publishing it to a GitHub Releases binary cache.
 
 The official `linux-surface` patches make a kernel derivation that is not in
 `cache.nixos.org`, so NixOS machines using
 [NixOS/nixos-hardware](https://github.com/NixOS/nixos-hardware)'s Microsoft
 Surface modules normally compile the kernel locally whenever their inputs
 change. This repository pins the exact Nixpkgs and nixos-hardware revisions,
-builds the resulting kernel in GitHub Actions, and publishes all kernel outputs
-to a binary cache. Consumer NixOS configurations subscribe to that cache and
-use the included module to reference the exact cached derivation.
+builds the resulting kernel in GitHub Actions, and publishes the signed kernel
+outputs to a GitHub Release. Consumer NixOS configurations subscribe to that
+release URL as a Nix binary cache and use the included module to reference the
+exact cached derivation.
 
 This repository only caches the stock Surface kernel. It does not apply any
 driver-trimming patches or other kernel configuration changes.
+
+## License
+
+Licensed under the GNU General Public License v2.0 only (`GPL-2.0-only`), the
+same license as the Linux kernel. See [`LICENSE`](LICENSE).
 
 ## Current baseline
 
@@ -37,52 +43,57 @@ and `default.nix` all evaluate the same derivation from those pins.
 - `kernel.nix` — evaluates the pinned NixOS configuration and returns the
   Surface kernel `linuxPackages` set.
 - `module.nix` — NixOS module that sets `boot.kernelPackages` to that cached
-  package set and optionally configures the binary cache from `cache.nix`; works
-  with or without flakes.
-- `cache.nix` — public URL and signing public key for the CI binary cache.
+  package set and adds the GitHub Releases binary cache from `cache.nix` to
+  `nix.settings`; works with or without flakes.
+- `cache.nix` — public GitHub Releases cache URL and signing public key.
 - `flake.nix` — exposes `packages`, `legacyPackages`, and `nixosModules`.
 - `default.nix` — returns the pinned `linuxPackages` set for plain Nix imports.
 - `scripts/check-eval.sh` — confirms the flake package is the Surface-patched
   kernel (evaluation only, no compile).
-- `.github/workflows/build.yml` — validates every push/PR; builds all kernel
-  outputs and publishes them to Cachix when the cache variable is configured.
+- `.github/workflows/build.yml` — validates every push/PR; builds, signs, and
+  publishes all kernel outputs to a GitHub Release on pushes to `main` and
+  manual dispatch.
+- `LICENSE` — GPL-2.0-only license text.
 - `AGENTS.md` — maintenance and pin-update instructions.
 
-## 1. Set up the CI binary cache
+## 1. How the CI binary cache works
 
-The included workflow publishes to [Cachix](https://cachix.org/). Create a
-public Cachix cache (the source repository can stay private), then add these to
-the GitHub repository settings (**Settings → Secrets and variables → Actions**):
+The workflow publishes a flat Nix binary cache as assets on the GitHub Release
+tagged `kernel-cache`:
 
-- Repository variable `CACHIX_CACHE_NAME`: the Cachix cache name.
-- Repository secret `CACHIX_AUTH_TOKEN`: a write token for that cache.
-
-Also put the cache's public URL and signing public key in `cache.nix`:
-
-```nix
-{
-  url = "https://CACHE.cachix.org";
-  publicKey = "CACHE.cachix.org-1:PUBLIC_KEY";
-}
+```text
+https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache
 ```
 
-The `validate` job runs on every push, pull request, schedule, and manual
-dispatch. The `build` job runs for non-PR events only once
-`CACHIX_CACHE_NAME` is set; the first run compiles the kernel on the runner
-(allow several hours), and later runs reuse the cache for unchanged pins.
-Without the variable, pushes only run fast validation.
+That URL serves `nix-cache-info`, `<store-hash>.narinfo`, and
+`<store-hash>.nar.xz`. Each build signs the kernel outputs with a Nix signing
+key stored only in the repository secret `NIX_CACHE_SIGNING_KEY`. The matching
+public key is in [`cache.nix`](cache.nix) and in the workflow so CI can also
+substitute unchanged results from the release.
 
-Any external binary cache can be used instead of Cachix by replacing the
-Cachix steps in `.github/workflows/build.yml` and setting `cache.nix` to the
-resulting URL and public key.
+The release tag is reused across pin updates. Assets are content-addressed, so
+new kernel builds add new assets while older pins keep working. **The
+repository must remain public** so Nix can download the release assets without
+GitHub credentials.
+
+The workflow needs no repository variables. It uses the automatic
+`GITHUB_TOKEN` with `contents: write` permission to create/update the release,
+and `NIX_CACHE_SIGNING_KEY` for signing. If the signing key is ever rotated,
+update `cache.nix`, the workflow's `extra-trusted-public-keys`, and the GitHub
+secret together.
+
+The `validate` job runs on every push, pull request, and manual dispatch. The
+`build` job runs for non-PR events only: it validates first, substitutes from
+the existing release cache when available, otherwise compiles the kernel, then
+uploads all outputs. The first build on a fresh pin set takes a while; later
+pushes with unchanged pins reuse the cache.
 
 ## 2. Consume the cache in NixOS
 
-Once `cache.nix` is populated, enabling the module automatically adds the
-cache URL and public key to `nix.settings.substituters` and
-`nix.settings.trusted-public-keys`. No separate `nix.settings` block is
-required (set `hardware.surface-kernel-cache.configureSubstituter = false` if
-you prefer to manage substituters yourself).
+Enabling the module automatically adds the cache URL and public key to
+`nix.settings.substituters` and `nix.settings.trusted-public-keys` (set
+`hardware.surface-kernel-cache.configureSubstituter = false` if you prefer to
+manage substituters yourself).
 
 ### Option A: Flake configuration
 
@@ -114,17 +125,13 @@ you prefer to manage substituters yourself).
 
 ### Option B: Channel / plain `configuration.nix`
 
-Pin this repository to a commit tarball with `builtins.fetchTarball` (or
-`builtins.fetchGit`) and import the module. Compute the tarball hash with:
+Pin this repository to a commit tarball with `builtins.fetchTarball` and import
+the module. Compute the tarball hash with:
 
 ```sh
 nix-prefetch-url --unpack --type sha256 \
   https://github.com/Fourthstruck/nixos-surface/archive/REPO_REV.tar.gz
 ```
-
-If the repository is private, fetching that tarball (or a flake input from it)
-requires GitHub authentication configured for Nix, or the repository must be
-public. The public Cachix cache itself needs no authentication.
 
 ```nix
 let
@@ -155,13 +162,16 @@ firmware, sensors, etc.), so keep importing the nixos-hardware Surface module.
 
 ### Manual substituter configuration
 
-If `cache.nix` is not populated yet or you disable
-`configureSubstituter`, add the cache settings manually:
+If you disable `configureSubstituter` or want to configure NixOS manually:
 
 ```nix
 nix.settings = {
-  substituters = [ "https://CACHE.cachix.org" ];
-  trusted-public-keys = [ "CACHE.cachix.org-1:PUBLIC_KEY" ];
+  substituters = [
+    "https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache"
+  ];
+  trusted-public-keys = [
+    "fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA="
+  ];
 };
 ```
 
@@ -180,28 +190,28 @@ uname -r
 ```
 
 `uname -r` should report `7.3.1` for the baseline above. If Nix starts
-compiling the kernel, check that the cache is reachable, its public key is
-trusted, the module is enabled, and the binary cache has been populated by a CI
-run.
+compiling the kernel, check that the repository and `kernel-cache` release are
+public, the cache URL and public key are trusted, the module is enabled, and the
+release contains the expected `.narinfo`/`.nar.xz` assets.
 
 ## 3. Updating pins
 
 When it is time to move to a newer kernel or nixos-hardware revision, update
-`pins.nix` and push; CI will compile and publish the new derivation. See
-[`AGENTS.md`](AGENTS.md) for the full update and verification procedure. Always
-keep old commits/tags available until consumers have switched, because changing
-any pin changes the kernel derivation and cache paths.
+`pins.nix` and push; CI will compile and publish the new derivation to the same
+release cache. See [`AGENTS.md`](AGENTS.md) for the full update and verification
+procedure. Always keep old commits and old release assets available until
+consumers have switched, because changing any pin changes the kernel derivation
+and cache paths.
 
 ## Trade-offs
 
+- **GitHub Releases cache:** everything stays on GitHub with no third-party
+  cache account. The trade-off is that the repository must be public, the
+  release assets are flat files, and the project carries the small signing and
+  upload steps in its workflow instead of using a hosted cache CLI.
 - **CI compile time:** Pins only need rebuilding when `pins.nix` changes. The
   cached kernel is the full stock Surface kernel, including all drivers and
-  debug info, so the first CI build is long.
-- **Private repository:** Cachix can publish a public binary cache from a
-  private repository. Consumers only need the public cache URL/key; they do not
-  need access to this GitHub repository once they have pinned its commit (unless
-  they use a flake input from a private repo, which requires GitHub credentials
-  configured for Nix).
+  debug info, so a new pin's first CI build is long.
 - **Out-of-tree kernel modules:** Packages such as ZFS or NVIDIA modules are
   built against the consumer's kernel package set and are not covered by this
   cache; they still compile locally if enabled.
@@ -216,8 +226,3 @@ This repository was created and is maintained with assistance from
 **DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`, via OpenCode).
 AI-assisted commits use the git identity
 `deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
-
-## Before publishing publicly
-
-- Choose and add a license.
-- Keep `cache.nix` updated whenever the Cachix cache name or public key changes.

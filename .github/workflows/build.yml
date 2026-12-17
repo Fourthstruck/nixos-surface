@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -32,14 +30,14 @@ jobs:
         run: scripts/check-eval.sh
 
   build:
-    name: Build and cache Surface kernel
+    name: Build and publish Surface kernel cache
     needs: validate
-    # Builds run only when a Cachix cache is configured (repository variable
-    # CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN). Pull requests run the
-    # fast validation job only.
-    if: ${{ vars.CACHIX_CACHE_NAME != '' && github.event_name != 'pull_request' }}
+    # Pull requests run the fast validation job only.
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -55,15 +53,69 @@ jobs:
 
       - uses: cachix/install-nix-action@v32
         with:
+          # Try the GitHub Release cache first so unchanged pins are substituted
+          # instead of recompiled. Keep CACHE_PUBLIC_KEY in sync with cache.nix.
           extra_nix_config: |
             experimental-features = nix-command flakes
             accept-flake-config = true
-
-      - name: Configure Cachix
-        uses: cachix/cachix-action@v18
-        with:
-          name: ${{ vars.CACHIX_CACHE_NAME }}
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+            extra-substituters = https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache
+            extra-trusted-public-keys = fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=
 
       - name: Build Surface kernel (all outputs)
-        run: nix build --print-out-paths --print-build-logs --no-link '.#linux-surface^*'
+        run: |
+          nix build --print-out-paths --print-build-logs --no-link '.#linux-surface^*' \
+            | tee "$RUNNER_TEMP/kernel-paths.txt"
+          test -s "$RUNNER_TEMP/kernel-paths.txt"
+
+      - name: Sign kernel outputs
+        env:
+          NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
+        run: |
+          if [ -z "$NIX_CACHE_SIGNING_KEY" ]; then
+            echo "::error::Repository secret NIX_CACHE_SIGNING_KEY is not set."
+            exit 1
+          fi
+          install -m 600 /dev/null "$RUNNER_TEMP/nix-cache-key"
+          printf '%s\n' "$NIX_CACHE_SIGNING_KEY" > "$RUNNER_TEMP/nix-cache-key"
+          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
+          nix store sign --key-file "$RUNNER_TEMP/nix-cache-key" "${kernel_paths[@]}"
+          rm -f "$RUNNER_TEMP/nix-cache-key"
+
+      - name: Assemble Nix binary cache
+        run: |
+          cache_dir="$RUNNER_TEMP/nix-binary-cache"
+          rm -rf "$cache_dir"
+          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
+          nix copy --no-check-sigs --to "file://$cache_dir" "${kernel_paths[@]}"
+
+          # GitHub Release assets are flat, so move nar/* to the cache root and
+          # rewrite the narinfo URL fields to the flattened file names.
+          if [ -d "$cache_dir/nar" ]; then
+            for f in "$cache_dir"/nar/*; do
+              mv "$f" "$cache_dir/$(basename "$f")"
+            done
+            rmdir "$cache_dir/nar"
+          fi
+          sed -i 's|^URL: nar/|URL: |' "$cache_dir"/*.narinfo
+
+          echo "CACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
+          ls -lh "$cache_dir"
+
+      - name: Publish to GitHub Release cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t assets < <(find "$CACHE_DIR" -maxdepth 1 -type f | sort)
+          test "${#assets[@]}" -gt 0
+          if gh release view kernel-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload kernel-cache "${assets[@]}" \
+              --clobber \
+              --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create kernel-cache \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Surface kernel Nix binary cache" \
+              --notes "Nix binary cache assets for the pinned Surface-patched kernel. The consumer module uses https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache as a substituter. Assets are hash-addressed and must not be edited manually." \
+              "${assets[@]}"
+          fi
