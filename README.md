@@ -393,8 +393,7 @@ include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
 
 ## AI attribution
 
-This repository was created and is maintained with assistance from
-**DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`).
-AI-assisted commits are authored by the repository owner's GitHub account and
-include the co-author trailer
-`Co-authored-by: deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
+This repository was created and is maintained with assistance from AI tools,
+originally **DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`).
+AI-assisted commits are authored by the human contributor's own GitHub account
+and include a `Co-authored-by:` trailer identifying the AI system actually used.

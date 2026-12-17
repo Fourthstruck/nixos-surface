@@ -17,12 +17,12 @@ pipeline for the stock nixos-hardware Surface kernel.
 - Preserve the Surface-patched kernel from nixos-hardware. Do not switch to a
   mainline kernel as a workaround.
 - Never read, print, or commit secrets, Nix signing private keys, GitHub tokens,
-  or the owner's personal `/etc/nixos` contents (including `/etc/nixos/SECRETS`).
+  or anyone's personal `/etc/nixos` contents (including `/etc/nixos/SECRETS`).
 - Do not hardcode a signing private key or GitHub token in tracked files. CI
   uses GitHub secret `NIX_CACHE_SIGNING_KEY` and the automatic `GITHUB_TOKEN`.
   The public cache URL and public signing key in `cache.nix` are not secrets.
-- Do not change repository visibility or license without owner approval. The
-  repository is public on GitHub (`Fourthstruck/nixos-surface`) under
+- Do not change repository visibility or license without maintainer approval.
+  The repository is public on GitHub (`Fourthstruck/nixos-surface`) under
   `GPL-2.0-only`, matching the Linux kernel. The public repository is required
   so GitHub Release assets can be used as an unauthenticated Nix substituter.
 - Keep `module.nix` usable from flakes and from plain `builtins.fetchGit`
@@ -30,11 +30,15 @@ pipeline for the stock nixos-hardware Surface kernel.
 - Do not make the kernel derivation depend on the consumer's nixpkgs, overlays,
   or `nixpkgs.config`; it must stay derived only from `pins.nix` and
   `kernel.nix`.
-- Preserve the README "License" and "AI attribution" sections. Author and
-  commit AI-assisted changes as the repository owner's GitHub account
-  (`Fourthstruck`) using GitHub's noreply address, never the owner's personal
-  email, and add the co-author trailer
-  `Co-authored-by: deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
+- Preserve the README "License" and "AI attribution" sections.
+- Author and commit changes as the human contributor making them, using that
+  contributor's own git identity or GitHub noreply address. Never impersonate
+  another contributor, the repository owner, or an AI system, and never use
+  someone else's personal email.
+- If an AI system contributed significantly, disclose it with a
+  `Co-authored-by:` trailer using the identity of the AI system actually used
+  (for example, `Co-authored-by: Agent Name <agent@example.invalid>`). Do not
+  hardcode one contributor's account or one AI identity for everyone.
 - Keep `.github/workflows/build.yml`'s `extra-trusted-public-keys` value in sync
   with `cache.nix`'s `publicKey`.
 
@@ -61,9 +65,9 @@ pipeline for the stock nixos-hardware Surface kernel.
 - Signing key name: `fourthstruck-nixos-surface-1`
 
 The package evaluation matches the kernel derivation that was previously
-compiled and booted on the owner's Surface Pro 9 (out and modules outputs were
-already present locally). `dev` was not built locally; CI builds all outputs
-for every supported target with per-target packages (`nix build '.#linux-surface^*'`
+compiled and booted on a Surface Pro 9 (out and modules outputs were already
+present locally). `dev` was not built locally; CI builds all outputs for every
+supported target with per-target packages (`nix build '.#linux-surface^*'`
 builds the default target; CI enumerates all target packages). All 35 targets
 currently evaluate to the same derivation because devices without a dedicated
 module use `microsoft/surface/common`, which is also imported by the dedicated
@@ -331,5 +335,5 @@ older commits keep substituting.
   repo mistake. Do not add trim options to silence them.
 - **GitHub runner disk space:** the workflow frees tool directories before
   building. If disk usage still exceeds the runner, reduce the kernel's debug
-  output only in a separate change with owner approval, since that changes the
-  kernel config and derivation.
+  output only in a separate change with maintainer approval, since that changes
+  the kernel config and derivation.
