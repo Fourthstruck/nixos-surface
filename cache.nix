@@ -1,8 +1,13 @@
 # Public binary cache metadata used by module.nix.
 #
-# GitHub Releases stores the flat Nix binary cache assets produced by CI under
-# the fixed `kernel-cache` release tag, so this URL stays stable as pins change.
+# CI publishes one GitHub Release per kernel version, tagged with that version
+# (for example `7.3.1`). Each release holds only the flat Nix binary cache
+# assets for that kernel version, so old kernel releases remain available when
+# pins move to a newer kernel.
 {
-  url = "https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache";
   publicKey = "fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=";
+
+  releaseTagFor = version: version;
+  urlFor = version:
+    "https://github.com/Fourthstruck/nixos-surface/releases/download/${version}";
 }

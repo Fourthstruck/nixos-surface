@@ -64,166 +64,268 @@ jobs:
 
       - uses: cachix/install-nix-action@v32
         with:
-          # Try the GitHub Release cache first so unchanged pins are substituted
-          # instead of recompiled. Keep CACHE_PUBLIC_KEY in sync with cache.nix.
           extra_nix_config: |
             experimental-features = nix-command flakes
             accept-flake-config = true
-            extra-substituters = https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache
-            extra-trusted-public-keys = fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=
+
+      - name: Resolve kernel versions and configure release caches
+        run: |
+          set -euo pipefail
+          nix eval --json .#packages.x86_64-linux \
+            --apply 'pkgs: builtins.mapAttrs (name: k: {
+              inherit (k) name version;
+            }) (builtins.removeAttrs pkgs [ "default" "linux-surface" ])' \
+            > "$RUNNER_TEMP/target-packages.json"
+
+          python3 - "$RUNNER_TEMP/target-packages.json" "$RUNNER_TEMP" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.load(open(sys.argv[1]))
+          out = pathlib.Path(sys.argv[2])
+          assert data, "no target packages evaluated"
+
+          by_version = {}
+          for target, info in sorted(data.items()):
+              by_version.setdefault(info["version"], []).append(target)
+
+          for version, targets in sorted(by_version.items()):
+              (out / f"targets-{version}.txt").write_text("\n".join(targets) + "\n")
+              print(f"Kernel {version}: {len(targets)} target(s)")
+
+          (out / "kernel-versions.txt").write_text("\n".join(sorted(by_version)) + "\n")
+          PY
+
+          public_key="$(nix-instantiate --eval --strict --json \
+            --expr '(import ./cache.nix).publicKey' |
+            python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+          test -n "$public_key"
+
+          substituters=""
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            cache_url="$(VERSION="$version" nix-instantiate --eval --strict --json \
+              --expr '(import ./cache.nix).urlFor (builtins.getEnv "VERSION")' |
+              python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+            test -n "$cache_url"
+            substituters="${substituters:+$substituters }$cache_url"
+          done < "$RUNNER_TEMP/kernel-versions.txt"
+          test -n "$substituters"
+
+          {
+            printf '\nextra-substituters = %s\n' "$substituters"
+            printf 'extra-trusted-public-keys = %s\n' "$public_key"
+          } | sudo tee -a /etc/nix/nix.conf >/dev/null
+          if systemctl is-active --quiet nix-daemon; then
+            sudo systemctl restart nix-daemon
+          fi
 
       - name: Build Surface kernel outputs (all supported hardware)
         run: |
           set -euo pipefail
-          mapfile -t target_packages < <(
-            nix eval --json .#packages.x86_64-linux \
-              --apply 'pkgs: builtins.filter (name: name != "default" && name != "linux-surface") (builtins.attrNames pkgs)' |
-            python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin)))'
-          )
-          test "${#target_packages[@]}" -gt 0
+          : > "$RUNNER_TEMP/kernel-paths-all.txt"
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            mapfile -t targets < "$RUNNER_TEMP/targets-${version}.txt"
+            test "${#targets[@]}" -gt 0
 
-          installables=()
-          for name in "${target_packages[@]}"; do
-            installables+=(".#packages.x86_64-linux.${name}^*")
-          done
+            installables=()
+            for name in "${targets[@]}"; do
+              installables+=(".#packages.x86_64-linux.${name}^*")
+            done
 
-          nix build --max-jobs 1 --print-out-paths --print-build-logs --no-link \
-            "${installables[@]}" \
-            | sort -u \
-            | tee "$RUNNER_TEMP/kernel-paths.txt"
-          test -s "$RUNNER_TEMP/kernel-paths.txt"
+            nix build --max-jobs 1 --print-out-paths --print-build-logs --no-link \
+              "${installables[@]}" \
+              | sort -u \
+              | tee "$RUNNER_TEMP/kernel-paths-${version}.txt"
+            test -s "$RUNNER_TEMP/kernel-paths-${version}.txt"
+            cat "$RUNNER_TEMP/kernel-paths-${version}.txt" >> "$RUNNER_TEMP/kernel-paths-all.txt"
+          done < "$RUNNER_TEMP/kernel-versions.txt"
+          sort -u -o "$RUNNER_TEMP/kernel-paths-all.txt" "$RUNNER_TEMP/kernel-paths-all.txt"
+          test -s "$RUNNER_TEMP/kernel-paths-all.txt"
 
-      - name: Check whether release cache is already complete
+      - name: Check whether version release caches are already complete
         id: cache-status
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cache_url="https://github.com/${{ github.repository }}/releases/download/kernel-cache"
-          public_key="fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA="
-          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
+          set -euo pipefail
+          : > "$RUNNER_TEMP/complete-versions.txt"
+          : > "$RUNNER_TEMP/incomplete-versions.txt"
+          public_key="$(nix-instantiate --eval --strict --json \
+            --expr '(import ./cache.nix).publicKey' |
+            python3 -c 'import json, sys; print(json.load(sys.stdin))')"
 
-          complete=true
-          if ! gh release view kernel-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            complete=false
-          fi
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            release_tag="$(VERSION="$version" nix-instantiate --eval --strict --json \
+              --expr '(import ./cache.nix).releaseTagFor (builtins.getEnv "VERSION")' |
+              python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+            cache_url="$(VERSION="$version" nix-instantiate --eval --strict --json \
+              --expr '(import ./cache.nix).urlFor (builtins.getEnv "VERSION")' |
+              python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+            mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths-${version}.txt"
 
-          if [ "$complete" = true ]; then
-            tmp="$RUNNER_TEMP/cache-check"
-            rm -rf "$tmp"
-            mkdir -p "$tmp"
-            mapfile -t release_assets < <(
-              gh release view kernel-cache --repo "$GITHUB_REPOSITORY" \
-                --json assets \
-                --jq '.assets[] | select(.state == "uploaded") | .name'
-            )
-            declare -A have=()
-            for name in "${release_assets[@]}"; do
-              have["$name"]=1
-            done
-
-            if [ -z "${have[nix-cache-info]:-}" ]; then
-              echo "Missing nix-cache-info asset"
-              complete=false
-            fi
-            if [ -z "${have[LICENSE]:-}" ] || [ -z "${have[SOURCE_OFFER.md]:-}" ]; then
-              echo "Missing LICENSE or SOURCE_OFFER.md release asset"
+            complete=true
+            if ! gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               complete=false
             fi
 
-            for path in "${kernel_paths[@]}"; do
-              [ "$complete" = true ] || break
-              base="${path##*/}"
-              hash="${base%%-*}"
-              narinfo="${hash}.narinfo"
-              if [ -z "${have[$narinfo]:-}" ]; then
-                echo "Missing $narinfo"
+            if [ "$complete" = true ]; then
+              tmp="$RUNNER_TEMP/cache-check-${version}"
+              rm -rf "$tmp"
+              mkdir -p "$tmp"
+              mapfile -t release_assets < <(
+                gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" \
+                  --json assets \
+                  --jq '.assets[] | select(.state == "uploaded") | .name'
+              )
+              declare -A have=()
+              for name in "${release_assets[@]}"; do
+                have["$name"]=1
+              done
+
+              if [ -z "${have[nix-cache-info]:-}" ]; then
+                echo "Kernel ${version}: missing nix-cache-info asset"
                 complete=false
-                break
               fi
-              gh release download kernel-cache --repo "$GITHUB_REPOSITORY" \
-                --pattern "$narinfo" --dir "$tmp" --clobber
-              nar_url="$(sed -n 's/^URL: //p' "$tmp/$narinfo")"
-              if [ -z "$nar_url" ] || [ -z "${have[$nar_url]:-}" ]; then
-                echo "Missing NAR asset for $narinfo"
+              if [ -z "${have[LICENSE]:-}" ] || [ -z "${have[SOURCE_OFFER.md]:-}" ]; then
+                echo "Kernel ${version}: missing LICENSE or SOURCE_OFFER.md release asset"
                 complete=false
-                break
               fi
-            done
 
-            if [ "$complete" = true ] && ! nix store verify \
-              --store "$cache_url" \
-              --no-contents \
-              --sigs-needed 1 \
-              --trusted-public-keys "$public_key" \
-              "${kernel_paths[@]}" >/dev/null; then
-              echo "Release cache signature check failed"
-              complete=false
+              for path in "${kernel_paths[@]}"; do
+                [ "$complete" = true ] || break
+                base="${path##*/}"
+                hash="${base%%-*}"
+                narinfo="${hash}.narinfo"
+                if [ -z "${have[$narinfo]:-}" ]; then
+                  echo "Kernel ${version}: missing $narinfo"
+                  complete=false
+                  break
+                fi
+                gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" \
+                  --pattern "$narinfo" --dir "$tmp" --clobber
+                nar_url="$(sed -n 's/^URL: //p' "$tmp/$narinfo")"
+                if [ -z "$nar_url" ] || [ -z "${have[$nar_url]:-}" ]; then
+                  echo "Kernel ${version}: missing NAR asset for $narinfo"
+                  complete=false
+                  break
+                fi
+              done
+
+              if [ "$complete" = true ] && ! nix store verify \
+                --store "$cache_url" \
+                --no-contents \
+                --sigs-needed 1 \
+                --trusted-public-keys "$public_key" \
+                "${kernel_paths[@]}" >/dev/null; then
+                echo "Kernel ${version}: release cache signature check failed"
+                complete=false
+              fi
             fi
-          fi
 
-          echo "Cache complete: $complete"
-          echo "complete=$complete" >> "$GITHUB_OUTPUT"
+            echo "Kernel ${version} release cache complete: $complete"
+            if [ "$complete" = true ]; then
+              echo "$version" >> "$RUNNER_TEMP/complete-versions.txt"
+            else
+              echo "$version" >> "$RUNNER_TEMP/incomplete-versions.txt"
+            fi
+          done < "$RUNNER_TEMP/kernel-versions.txt"
 
-      - name: Sign kernel outputs
-        if: steps.cache-status.outputs.complete != 'true'
+      - name: Sign missing kernel outputs
         env:
           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
         run: |
+          set -euo pipefail
+          if [ ! -s "$RUNNER_TEMP/incomplete-versions.txt" ]; then
+            echo "All kernel version release caches are complete; skipping signing."
+            exit 0
+          fi
           if [ -z "$NIX_CACHE_SIGNING_KEY" ]; then
             echo "::error::Repository secret NIX_CACHE_SIGNING_KEY is not set."
             exit 1
           fi
           install -m 600 /dev/null "$RUNNER_TEMP/nix-cache-key"
           printf '%s\n' "$NIX_CACHE_SIGNING_KEY" > "$RUNNER_TEMP/nix-cache-key"
-          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
+          : > "$RUNNER_TEMP/kernel-paths-to-sign.txt"
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            cat "$RUNNER_TEMP/kernel-paths-${version}.txt" >> "$RUNNER_TEMP/kernel-paths-to-sign.txt"
+          done < "$RUNNER_TEMP/incomplete-versions.txt"
+          sort -u -o "$RUNNER_TEMP/kernel-paths-to-sign.txt" "$RUNNER_TEMP/kernel-paths-to-sign.txt"
+          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths-to-sign.txt"
           nix store sign --key-file "$RUNNER_TEMP/nix-cache-key" "${kernel_paths[@]}"
           rm -f "$RUNNER_TEMP/nix-cache-key"
 
-      - name: Assemble Nix binary cache
-        if: steps.cache-status.outputs.complete != 'true'
+      - name: Assemble Nix binary caches
         run: |
-          cache_dir="$RUNNER_TEMP/nix-binary-cache"
-          rm -rf "$cache_dir"
-          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
-          nix copy --no-check-sigs --to "file://$cache_dir" "${kernel_paths[@]}"
-
-          # GitHub Release assets are flat, so move nar/* to the cache root and
-          # rewrite the narinfo URL fields to the flattened file names.
-          if [ -d "$cache_dir/nar" ]; then
-            for f in "$cache_dir"/nar/*; do
-              mv "$f" "$cache_dir/$(basename "$f")"
-            done
-            rmdir "$cache_dir/nar"
+          set -euo pipefail
+          if [ ! -s "$RUNNER_TEMP/incomplete-versions.txt" ]; then
+            echo "All kernel version release caches are complete; skipping cache assembly."
+            exit 0
           fi
-          sed -i 's|^URL: nar/|URL: |' "$cache_dir"/*.narinfo
-          cp LICENSE SOURCE_OFFER.md "$cache_dir/"
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            cache_dir="$RUNNER_TEMP/nix-binary-cache-${version}"
+            rm -rf "$cache_dir"
+            mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths-${version}.txt"
+            nix copy --no-check-sigs --to "file://$cache_dir" "${kernel_paths[@]}"
 
-          echo "CACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
-          ls -lh "$cache_dir"
+            # GitHub Release assets are flat, so move nar/* to the cache root and
+            # rewrite the narinfo URL fields to the flattened file names.
+            if [ -d "$cache_dir/nar" ]; then
+              for f in "$cache_dir"/nar/*; do
+                mv "$f" "$cache_dir/$(basename "$f")"
+              done
+              rmdir "$cache_dir/nar"
+            fi
+            sed -i 's|^URL: nar/|URL: |' "$cache_dir"/*.narinfo
+            cp LICENSE SOURCE_OFFER.md "$cache_dir/"
+            echo "Kernel ${version} cache assets:"
+            ls -lh "$cache_dir"
+          done < "$RUNNER_TEMP/incomplete-versions.txt"
 
-      - name: Publish to GitHub Release cache
-        if: steps.cache-status.outputs.complete != 'true'
+      - name: Publish to versioned GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t assets < <(find "$CACHE_DIR" -maxdepth 1 -type f | sort)
-          test "${#assets[@]}" -gt 0
-          release_notes="Nix binary cache assets for the pinned stock Surface-patched kernel (GPL-2.0-only). License: https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE . Corresponding source offer: https://github.com/$GITHUB_REPOSITORY/blob/main/SOURCE_OFFER.md . Pins: https://github.com/$GITHUB_REPOSITORY/blob/main/pins.nix . The consumer module uses https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache as a substituter. Assets are hash-addressed and must not be edited manually."
-          if gh release view kernel-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload kernel-cache "${assets[@]}" \
-              --clobber \
-              --repo "$GITHUB_REPOSITORY"
-            gh release edit kernel-cache \
-              --repo "$GITHUB_REPOSITORY" \
-              --notes "$release_notes"
-          else
-            gh release create kernel-cache \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "Surface kernel Nix binary cache" \
-              --notes "$release_notes" \
-              "${assets[@]}"
+          set -euo pipefail
+          if [ ! -s "$RUNNER_TEMP/incomplete-versions.txt" ]; then
+            echo "All kernel version release caches are complete; skipping publishing."
+            exit 0
           fi
+          while IFS= read -r version; do
+            [ -n "$version" ] || continue
+            cache_dir="$RUNNER_TEMP/nix-binary-cache-${version}"
+            release_tag="$(VERSION="$version" nix-instantiate --eval --strict --json \
+              --expr '(import ./cache.nix).releaseTagFor (builtins.getEnv "VERSION")' |
+              python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+            cache_url="$(VERSION="$version" nix-instantiate --eval --strict --json \
+              --expr '(import ./cache.nix).urlFor (builtins.getEnv "VERSION")' |
+              python3 -c 'import json, sys; print(json.load(sys.stdin))')"
+            mapfile -t assets < <(find "$cache_dir" -maxdepth 1 -type f | sort)
+            test "${#assets[@]}" -gt 0
+            release_title="Surface-patched Linux ${version} Nix binary cache"
+            release_notes="Nix binary cache assets for the pinned stock Surface-patched Linux ${version} kernel (GPL-2.0-only). License: https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE . Corresponding source offer: https://github.com/$GITHUB_REPOSITORY/blob/main/SOURCE_OFFER.md . Pins: https://github.com/$GITHUB_REPOSITORY/blob/main/pins.nix . The consumer module uses ${cache_url} as a substituter. Assets are hash-addressed and must not be edited manually."
+            if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$release_tag" "${assets[@]}" \
+                --clobber \
+                --repo "$GITHUB_REPOSITORY"
+              gh release edit "$release_tag" \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "$release_title" \
+                --notes "$release_notes"
+            else
+              gh release create "$release_tag" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "$release_title" \
+                --notes "$release_notes" \
+                "${assets[@]}"
+            fi
+          done < "$RUNNER_TEMP/incomplete-versions.txt"
 
       - name: Queue follow-up build if main advanced
         if: success()

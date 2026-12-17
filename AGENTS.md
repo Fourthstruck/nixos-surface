@@ -39,8 +39,8 @@ pipeline for the stock nixos-hardware Surface kernel.
   `Co-authored-by:` trailer using the identity of the AI system actually used
   (for example, `Co-authored-by: Agent Name <agent@example.invalid>`). Do not
   hardcode one contributor's account or one AI identity for everyone.
-- Keep `.github/workflows/build.yml`'s `extra-trusted-public-keys` value in sync
-  with `cache.nix`'s `publicKey`.
+- Keep cache metadata in `cache.nix` as the single source for the public key
+  and versioned release URLs; CI and `module.nix` both evaluate it.
 
 ## Current validated baseline
 
@@ -59,8 +59,8 @@ pipeline for the stock nixos-hardware Surface kernel.
   - `out`: `/nix/store/s28z5f24an6g8mvs3d03xs2n1c8hk90r-linux-7.3.1`
   - `modules`: `/nix/store/m4fn4smz7bfxyi78riyv9xqqd6qj4pb0-linux-7.3.1-modules`
   - `dev`: `/nix/store/1ilj5nkmxz0l82rad5986qcz0c8fs5y6-linux-7.3.1-dev`
-- Release cache tag: `kernel-cache`
-- Cache URL: see `cache.nix`
+- Release cache tag: kernel version (`7.3.1` for the current baseline)
+- Cache URL: `(import ./cache.nix).urlFor "7.3.1"` (see `cache.nix`)
 - Signing key name: the public key identifier in `cache.nix`
 
 The package evaluation matches the kernel derivation that was previously
@@ -98,15 +98,18 @@ only the kernel's own derivation needs to match the cache.
 - `kernel.nix`: fetches the pinned sources, imports the pinned Nixpkgs NixOS
   evaluator with the selected target's nixos-hardware Surface module plus a
   minimal evaluation scaffold, and returns `config.boot.kernelPackages`.
-- `cache.nix`: public GitHub Releases binary cache metadata (`url`, `publicKey`).
-  Empty strings disable automatic substituter configuration.
+- `cache.nix`: public GitHub Releases binary cache metadata. `publicKey` is the
+  trusted Nix signing key; `releaseTagFor` and `urlFor` map a kernel version to
+  its versioned GitHub Release tag and substituter URL.
 - `module.nix`: defines `hardware.surface-kernel-cache.enable`,
   `hardware.surface-kernel-cache.target` (defaults to `surface.defaultTarget`),
   and `hardware.surface-kernel-cache.configureSubstituter` (default `true`).
   Forces `boot.kernelPackages` to the selected target's pinned
   `linuxPackages`; when enabled and cache metadata is present, adds the cache
-  to `nix.settings.substituters` and `nix.settings.trusted-public-keys`. The
-  assertions check the system matches `pins.system`.
+  for that package set's kernel version (`cache.urlFor
+  linuxPackages.kernel.version`) to `nix.settings.substituters` and
+  `nix.settings.trusted-public-keys`. The assertions check the system matches
+  `pins.system`.
 - `flake.nix`: exposes:
   - `packages.x86_64-linux.default` and `.linux-surface` = default target kernel
   - `packages.x86_64-linux.<target>` = kernel for each entry in
@@ -125,19 +128,22 @@ only the kernel's own derivation needs to match the cache.
   - `validate` runs on all triggers: installs Nix and runs
     `scripts/check-eval.sh` (no kernel compile).
   - `build` runs after validation for non-PR events with `contents: write` and
-    `actions: write`. It configures the existing release cache as a
-    substituter, enumerates all per-target flake packages, builds/substitutes
-    all output paths with `nix build --max-jobs 1 ... '^'` (deduplicated with
-    `sort -u`), and checks whether the release already has `nix-cache-info`,
-    `LICENSE`, `SOURCE_OFFER.md`, the NAR asset referenced by each output's
-    `.narinfo`, and valid signatures from the current public key. If complete,
-    signing, assembly, and upload are skipped. Otherwise it signs the outputs
-    using `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary cache,
-    rewrites `nar/` URLs to flat asset names, uploads the assets (including
-    `LICENSE` and `SOURCE_OFFER.md`) to the `kernel-cache` GitHub Release via
-    `gh release create`/`gh release upload`, and refreshes the release notes.
-    The signature verification also makes a signing-key rotation republish
-    existing paths automatically once the public key is updated.
+    `actions: write`. It enumerates all per-target flake packages, groups targets
+    by evaluated kernel version, reads cache metadata from `cache.nix`, and
+    configures each version's GitHub Release URL as a substituter. It
+    builds/substitutes all output paths with `nix build --max-jobs 1 ... '^'`
+    (deduplicated with `sort -u`). For each kernel version it checks whether the
+    release tagged with that version already has `nix-cache-info`, `LICENSE`,
+    `SOURCE_OFFER.md`, the NAR asset referenced by each output's `.narinfo`, and
+    valid signatures from the current public key. If complete, signing,
+    assembly, and upload are skipped for that version. Otherwise it signs the
+    outputs using `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary
+    cache per version, rewrites `nar/` URLs to flat asset names, uploads the
+    assets (including `LICENSE` and `SOURCE_OFFER.md`) to the GitHub Release
+    tagged with that kernel version via `gh release create`/`gh release
+    upload`, and refreshes the release title and notes. The signature
+    verification also makes a signing-key rotation republish existing paths
+    automatically once the public key is updated.
   - Concurrency uses a single group per ref with `cancel-in-progress: false`, so
     active work is never interrupted. After a successful run, if `main` moved
     to a newer commit while the run was active and no run is already queued,
@@ -226,10 +232,12 @@ nix-instantiate --eval --strict --json -E '
 '
 ```
 
-Expected entries must match the values in `cache.nix`:
+Expected entries must match the values in `cache.nix` evaluated for the target's
+kernel version (`7.3.1` for the current baseline):
 
-- substituter: the `url` value from `cache.nix`
-- key: the `publicKey` value from `cache.nix`
+- substituter: `(import ./cache.nix).urlFor "7.3.1"`, i.e.
+  `https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`
+- key: `(import ./cache.nix).publicKey`
 
 If the corresponding kernel outputs are already in the local store, a
 non-building check can confirm:
@@ -244,7 +252,8 @@ the full build.
 
 ## Setting up or rotating the cache signing key
 
-The cache URL is fixed. Only the signing key needs setup:
+The cache URL is derived from the kernel version in `cache.nix`. Only the
+signing key needs setup:
 
 1. Generate a Nix signing key pair without printing the private key. Use the
    key name matching the public key identifier in `cache.nix`:
@@ -261,12 +270,13 @@ The cache URL is fixed. Only the signing key needs setup:
    rm -f "$keyfile"
    ```
 
-2. Put the printed public key into `cache.nix` and the workflow's
-   `extra-trusted-public-keys` line.
+2. Put the printed public key into `cache.nix`'s `publicKey`. The workflow and
+   `module.nix` both read it from there.
 3. Commit/push. The workflow validates, builds/substitutes, signs, and uploads
-   the cache assets to the `kernel-cache` release.
-4. Verify the release contains `nix-cache-info`, `.narinfo`, and `.nar.*`
-   assets, and that the cache URL is publicly reachable.
+   the cache assets to the GitHub Release tagged with the current kernel
+   version (for example `7.3.1`).
+4. Verify that release contains `nix-cache-info`, `.narinfo`, and `.nar.*`
+   assets, and that the versioned cache URL is publicly reachable.
 5. Check module `nix.settings` evaluation as shown above.
 
 After rotating the key, existing paths signed with the old key must be
@@ -275,9 +285,12 @@ does this); consumers need the new public key before they can substitute.
 
 ## Updating pins
 
-Any pin change produces a new kernel derivation and new hash-addressed release
-assets. Old assets stay in the same `kernel-cache` release so systems pinned to
-older commits keep substituting.
+The cache releases are versioned by kernel version. Any pin change produces a
+new kernel derivation and new hash-addressed release assets. When the kernel
+version changes, a new release is created for that version; re-pinning patches
+or Nixpkgs within the same kernel version adds assets to that version's release.
+Old assets and old versioned releases stay available so systems pinned to older
+commits keep substituting.
 
 1. Pick a matching Nixpkgs and nixos-hardware pair.
    - Find the Nixpkgs revision, e.g. from `nixos-version --json` on an updated
@@ -306,27 +319,29 @@ older commits keep substituting.
    if Surface module paths change, update `pins.surface.targets` (and add or
    remove targets there when hardware support changes).
 4. Commit and push to `main` (or run the workflow manually). CI builds, signs,
-   and uploads the new assets to the same `kernel-cache` release.
+   and uploads the new assets to the release tagged with the new kernel version
+   (or the existing release if the kernel version is unchanged).
 5. Watch the workflow finish successfully and confirm the new paths are present
-   in the release cache before asking consumers to update their repo pin/flake
-   input. Consumers also need to update their nixos-hardware pin if they use a
-   matching hardware module revision.
+   in the versioned release cache before asking consumers to update their repo
+   pin/flake input. Consumers also need to update their nixos-hardware pin if
+   they use a matching hardware module revision.
 
 ## Common failure modes
 
-- **Consumer still compiles locally:** check the repository and `kernel-cache`
-  release are public, `cache.nix` URL/public key are trusted, the consumer
-  references the new repo revision, and the module is enabled; verify the
-  consumer's evaluated kernel `drvPath` equals the flake package `drvPath`.
-- **404 fetching `nix-cache-info`:** the repository is private, the
-  `kernel-cache` release does not exist yet, or the first CI build has not
-  uploaded assets.
+- **Consumer still compiles locally:** check the repository and the release
+  tagged with the kernel version are public, `cache.nix`'s URL/public key are
+  trusted, the consumer references the new repo revision, and the module is
+  enabled; verify the consumer's evaluated kernel `drvPath` equals the flake
+  package `drvPath`.
+- **404 fetching `nix-cache-info`:** the repository is private, the release for
+  that kernel version does not exist yet, or the first CI build for that version
+  has not uploaded assets.
 - **CI has no uploads / release fails:** the secret `NIX_CACHE_SIGNING_KEY` is
   missing, or the workflow lacks `contents: write` permission. If follow-up
   queueing fails, check that the workflow has `actions: write` permission.
-- **Signature verification fails:** `cache.nix` and the workflow's
-  `extra-trusted-public-keys` do not match the current signing key, or the
-  release assets were overwritten with unsigned paths; re-run the workflow.
+- **Signature verification fails:** `cache.nix`'s `publicKey` does not match the
+  current signing key (or the secret does not match it), or the release assets
+  were overwritten with unsigned paths; re-run the workflow.
 - **Surface patches missing:** `scripts/check-eval.sh` fails or patches list is
   wrong; check `pins.surface.targets` and the nixos-hardware revision.
 - **Hundreds of "unused option" warnings:** expected with nixos-hardware's

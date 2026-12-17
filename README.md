@@ -143,7 +143,8 @@ evaluates to the same derivation, and the flake package, NixOS module,
 - `module.nix` — NixOS module that sets `boot.kernelPackages` to a cached target
   kernel package set and adds the GitHub Releases binary cache from `cache.nix`
   to `nix.settings`; works with or without flakes.
-- `cache.nix` — public GitHub Releases cache URL and signing public key.
+- `cache.nix` — public GitHub Releases cache metadata: signing public key and
+  per-kernel-version release URL.
 - `flake.nix` — exposes `packages`, per-target packages, `legacyPackages`, and
   `nixosModules`.
 - `default.nix` — returns the default target's pinned `linuxPackages` set for
@@ -166,43 +167,52 @@ evaluates to the same derivation, and the flake package, NixOS module,
 ## 1. How the CI binary cache works
 
 The workflow publishes a flat Nix binary cache as assets on the GitHub Release
-tagged `kernel-cache`:
+tagged with each kernel version. For the current `7.3.1` kernel:
 
 ```text
-https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache
+https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1
 ```
 
-That URL serves `nix-cache-info`, `<store-hash>.narinfo`, and
-`<store-hash>.nar.xz`. Each build signs the kernel outputs with a Nix signing
-key stored only in the repository secret `NIX_CACHE_SIGNING_KEY`. The matching
-public key is in [`cache.nix`](cache.nix) and in the workflow so CI can also
-substitute unchanged results from the release.
+`module.nix` derives the release tag from the evaluated kernel version via
+[`cache.nix`](cache.nix), so each kernel version has its own substituter URL and
+its own release instead of one growing release containing assets for every
+kernel version.
 
-The release tag is reused across pin updates. Assets are content-addressed, so
-new kernel builds add new assets while older pins keep working. **The
-repository must remain public** so Nix can download the release assets without
-GitHub credentials.
+Each release URL serves `nix-cache-info`, `<store-hash>.narinfo`, and
+`<store-hash>.nar.xz` for that kernel version. Each build signs the kernel
+outputs with a Nix signing key stored only in the repository secret
+`NIX_CACHE_SIGNING_KEY`. The matching public key is in
+[`cache.nix`](cache.nix) and in the workflow so CI can also substitute unchanged
+results from the release. **The repository must remain public** so Nix can
+download the release assets without GitHub credentials.
+
+When pins move to a newer kernel version, the workflow creates a new release
+tagged with that version and leaves older kernel releases untouched. If pins
+change without changing the kernel version, new content-addressed assets are
+added to that version's release while older assets remain available.
 
 The workflow needs no repository variables. It uses the automatic
-`GITHUB_TOKEN` with `contents: write` permission to create/update the release,
+`GITHUB_TOKEN` with `contents: write` permission to create/update releases,
 `actions: write` permission to queue a follow-up run when needed, and
 `NIX_CACHE_SIGNING_KEY` for signing. If the signing key is ever rotated, update
-`cache.nix`, the workflow's `extra-trusted-public-keys`, and the GitHub secret
-together.
+`cache.nix` and the GitHub secret together; the workflow reads the trusted
+public key from `cache.nix`.
 
 The `validate` job runs on pushes, pull requests, manual dispatches, and the
 daily schedule (22:00 EST / 03:00 UTC; 23:00 EDT during daylight saving time).
 The `build` job runs for non-PR events only: it validates first, evaluates all
-supported hardware targets, substitutes from the existing release cache when
-available, and otherwise compiles missing outputs sequentially (`--max-jobs 1`).
-Before signing or uploading, it checks whether the release already contains
-`nix-cache-info`, the NAR asset for every kernel output, and `.narinfo` files
-with valid signatures from the current public key. If the cache is complete,
-signing, assembly, and upload are skipped, so a daily run with no new work is
-only a short cache-health check. If anything is missing or the signing key
-changed, the workflow signs, assembles, and uploads the assets. The first build
-on a fresh pin set takes a while; later pushes and scheduled runs with unchanged
-pins reuse the cache.
+supported hardware targets, groups them by kernel version, configures each
+version's release as a substituter, and compiles missing outputs sequentially
+(`--max-jobs 1`). For each kernel version, before signing or uploading, it
+checks whether that version's release already contains `nix-cache-info`,
+`LICENSE`, `SOURCE_OFFER.md`, the NAR asset for every kernel output, and
+`.narinfo` files with valid signatures from the current public key. If a
+version's cache is complete, signing, assembly, and upload are skipped for that
+version, so a daily run with no new work is only a short cache-health check. If
+anything is missing or the signing key changed, the workflow signs, assembles,
+and uploads the assets to the release tagged with that kernel version. The
+first build on a fresh pin set takes a while; later pushes and scheduled runs
+with unchanged pins reuse the cache.
 
 The workflow concurrency group allows only one active run for `main` and keeps
 queued runs pending instead of cancelling active work. After a successful run,
@@ -221,8 +231,9 @@ trigger.
 
 ## 2. Consume the cache in NixOS
 
-Enabling the module automatically adds the cache URL and public key to
-`nix.settings.substituters` and `nix.settings.trusted-public-keys` (set
+Enabling the module automatically adds the cache URL for the pinned kernel
+version and its public key to `nix.settings.substituters` and
+`nix.settings.trusted-public-keys` (set
 `hardware.surface-kernel-cache.configureSubstituter = false` if you prefer to
 manage substituters yourself).
 
@@ -319,12 +330,13 @@ explicit if a future target needs a separate cached kernel.
 
 ### Manual substituter configuration
 
-If you disable `configureSubstituter` or want to configure NixOS manually:
+If you disable `configureSubstituter` or want to configure NixOS manually, use
+the release URL matching your kernel version (current baseline `7.3.1`):
 
 ```nix
 nix.settings = {
   substituters = [
-    "https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache"
+    "https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1"
   ];
   trusted-public-keys = [
     "fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA="
@@ -347,18 +359,19 @@ uname -r
 ```
 
 `uname -r` should report `7.3.1` for the baseline above. If Nix starts
-compiling the kernel, check that the repository and `kernel-cache` release are
-public, the cache URL and public key are trusted, the module is enabled, and the
-release contains the expected `.narinfo`/`.nar.xz` assets.
+compiling the kernel, check that the repository and the release tagged with
+that kernel version are public, the cache URL and public key are trusted, the
+module is enabled, and the release contains the expected
+`.narinfo`/`.nar.xz` assets.
 
 ## 3. Updating pins
 
 When it is time to move to a newer kernel or nixos-hardware revision, update
-`pins.nix` and push; CI will compile and publish the new derivation to the same
-release cache. See [`AGENTS.md`](AGENTS.md) for the full update and verification
-procedure. Always keep old commits and old release assets available until
-consumers have switched, because changing any pin changes the kernel derivation
-and cache paths.
+`pins.nix` and push; CI will compile and publish the new derivation to a release
+tagged with the new kernel version. See [`AGENTS.md`](AGENTS.md) for the full
+update and verification procedure. Keep old commits and old versioned releases
+available until consumers have switched, because changing any pin changes the
+kernel derivation and cache paths.
 
 ## Trade-offs
 

@@ -1,9 +1,9 @@
 # Source Availability and License Notice
 
-The prebuilt kernel outputs published on the `kernel-cache` GitHub Release are
-licensed under the GNU General Public License v2.0 only (`GPL-2.0-only`), the
-same license as the Linux kernel. The license text is in [`LICENSE`](LICENSE)
-and is also included as a release asset.
+The prebuilt kernel outputs published on the GitHub Release tagged with each
+kernel version (for example, `7.3.1`) are licensed under the GNU General Public
+License v2.0 only (`GPL-2.0-only`), the same license as the Linux kernel. The
+license text is in [`LICENSE`](LICENSE) and is also included as a release asset.
 
 ## Corresponding source
 

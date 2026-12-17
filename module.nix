@@ -8,8 +8,10 @@ let
     inherit pins;
     target = cfg.target;
   };
+  kernelVersion = linuxPackages.kernel.version;
+  cacheUrl = cache.urlFor kernelVersion;
 
-  cacheConfigured = cache.url != "" && cache.publicKey != "";
+  cacheConfigured = cacheUrl != "" && cache.publicKey != "";
 in
 {
   options.hardware.surface-kernel-cache = {
@@ -32,8 +34,8 @@ in
       type = lib.types.bool;
       default = true;
       description = ''
-        Add the public binary cache recorded in `cache.nix` to
-        {option}`nix.settings.substituters` and
+        Add the public binary cache for this kernel version, recorded in
+        `cache.nix`, to {option}`nix.settings.substituters` and
         {option}`nix.settings.trusted-public-keys` while the module is enabled.
         Has no effect until `cache.nix` contains a URL and public key.
       '';
@@ -56,7 +58,7 @@ in
 
     (lib.mkIf (cfg.enable && cfg.configureSubstituter && cacheConfigured) {
       nix.settings = {
-        substituters = [ cache.url ];
+        substituters = [ cacheUrl ];
         trusted-public-keys = [ cache.publicKey ];
       };
     })
