@@ -35,7 +35,9 @@ Prebuilt kernel outputs published to the GitHub Release are GPL-2.0-only
 binaries. Their corresponding source is the upstream Linux kernel release plus
 the pinned `linux-surface` patches and the Nixpkgs/nixos-hardware build inputs
 recorded in [`pins.nix`](pins.nix) and `nixos-hardware`; the build and module
-scripts are in this repository. Do not add non-GPL-compatible code, blobs, or
+scripts are in this repository. See [`SOURCE_OFFER.md`](SOURCE_OFFER.md), which
+is also published as a release asset together with `LICENSE`, for the written
+corresponding-source offer. Do not add non-GPL-compatible code, blobs, or
 trimming changes to this repository or its cache.
 
 ## Supported hardware
@@ -104,6 +106,8 @@ evaluates to the same derivation, and the flake package, NixOS module,
   kernel-pin issue forms with automatic category labels.
 - `CODE_OF_CONDUCT.md` — community expectations, including AI-assisted
   contribution rules (understand, test, and review your code).
+- `SOURCE_OFFER.md` — GPL-2.0 corresponding-source availability statement,
+  published as a release asset with `LICENSE`.
 - `LICENSE` — GPL-2.0-only license text.
 - `AGENTS.md` — maintenance and pin-update instructions.
 
@@ -160,7 +164,8 @@ interrupting it.
 GitHub disables scheduled workflows after 60 days without repository activity;
 re-enable the schedule from the Actions tab or push a commit if the repository
 has been inactive for that long. Docs-only pushes (`README.md`, `AGENTS.md`,
-`CODE_OF_CONDUCT.md`, `LICENSE`) are ignored by the push trigger.
+`CODE_OF_CONDUCT.md`, `LICENSE`, `SOURCE_OFFER.md`) are ignored by the push
+trigger.
 
 ## 2. Consume the cache in NixOS
 

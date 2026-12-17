@@ -122,14 +122,15 @@ only the kernel's own derivation needs to match the cache.
     substituter, enumerates all per-target flake packages, builds/substitutes
     all output paths with `nix build --max-jobs 1 ... '^'` (deduplicated with
     `sort -u`), and checks whether the release already has `nix-cache-info`,
-    the NAR asset referenced by each output's `.narinfo`, and valid signatures
-    from the current public key. If complete, signing, assembly, and upload are
-    skipped. Otherwise it signs the outputs using `NIX_CACHE_SIGNING_KEY`,
-    assembles a flat `file://` binary cache, rewrites `nar/` URLs to flat asset
-    names, and uploads the assets to the `kernel-cache` GitHub Release via
-    `gh release create`/`gh release upload`. The signature verification also
-    makes a signing-key rotation republish existing paths automatically once
-    the public key is updated.
+    `LICENSE`, `SOURCE_OFFER.md`, the NAR asset referenced by each output's
+    `.narinfo`, and valid signatures from the current public key. If complete,
+    signing, assembly, and upload are skipped. Otherwise it signs the outputs
+    using `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary cache,
+    rewrites `nar/` URLs to flat asset names, uploads the assets (including
+    `LICENSE` and `SOURCE_OFFER.md`) to the `kernel-cache` GitHub Release via
+    `gh release create`/`gh release upload`, and refreshes the release notes.
+    The signature verification also makes a signing-key rotation republish
+    existing paths automatically once the public key is updated.
   - Concurrency uses a single group per ref with `cancel-in-progress: false`, so
     active work is never interrupted. After a successful run, if `main` moved
     to a newer commit while the run was active and no run is already queued,
@@ -140,7 +141,9 @@ only the kernel's own derivation needs to match the cache.
   `hardware`, `kernel`, and `cache` labels.
 - `CODE_OF_CONDUCT.md`: community expectations and AI-assisted contribution
   policy (understand, test, and review all code).
-- `LICENSE`: GPL-2.0-only license text.
+- `SOURCE_OFFER.md`: GPL-2.0 corresponding-source availability statement.
+- `LICENSE`: GPL-2.0-only license text. Both `LICENSE` and `SOURCE_OFFER.md`
+  are copied into the release cache assets by the workflow.
 
 ## Validation before pushing changes
 

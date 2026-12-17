@@ -8,6 +8,7 @@ on:
       - CODE_OF_CONDUCT.md
       - LICENSE
       - README.md
+      - SOURCE_OFFER.md
       - agents.md
   pull_request:
   workflow_dispatch:
@@ -124,6 +125,10 @@ jobs:
               echo "Missing nix-cache-info asset"
               complete=false
             fi
+            if [ -z "${have[LICENSE]:-}" ] || [ -z "${have[SOURCE_OFFER.md]:-}" ]; then
+              echo "Missing LICENSE or SOURCE_OFFER.md release asset"
+              complete=false
+            fi
 
             for path in "${kernel_paths[@]}"; do
               [ "$complete" = true ] || break
@@ -191,6 +196,7 @@ jobs:
             rmdir "$cache_dir/nar"
           fi
           sed -i 's|^URL: nar/|URL: |' "$cache_dir"/*.narinfo
+          cp LICENSE SOURCE_OFFER.md "$cache_dir/"
 
           echo "CACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
           ls -lh "$cache_dir"
@@ -202,16 +208,20 @@ jobs:
         run: |
           mapfile -t assets < <(find "$CACHE_DIR" -maxdepth 1 -type f | sort)
           test "${#assets[@]}" -gt 0
+          release_notes="Nix binary cache assets for the pinned stock Surface-patched kernel (GPL-2.0-only). License: https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE . Corresponding source offer: https://github.com/$GITHUB_REPOSITORY/blob/main/SOURCE_OFFER.md . Pins: https://github.com/$GITHUB_REPOSITORY/blob/main/pins.nix . The consumer module uses https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache as a substituter. Assets are hash-addressed and must not be edited manually."
           if gh release view kernel-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload kernel-cache "${assets[@]}" \
               --clobber \
               --repo "$GITHUB_REPOSITORY"
+            gh release edit kernel-cache \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes "$release_notes"
           else
             gh release create kernel-cache \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Surface kernel Nix binary cache" \
-              --notes "Nix binary cache assets for the pinned Surface-patched kernel. The consumer module uses https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache as a substituter. Assets are hash-addressed and must not be edited manually." \
+              --notes "$release_notes" \
               "${assets[@]}"
           fi
 
