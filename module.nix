@@ -3,25 +3,48 @@
 let
   cfg = config.hardware.surface-kernel-cache;
   pins = import ./pins.nix;
+  cache = import ./cache.nix;
   linuxPackages = import ./kernel.nix { inherit pins; };
+
+  cacheConfigured = cache.url != "" && cache.publicKey != "";
 in
 {
   options.hardware.surface-kernel-cache = {
     enable = lib.mkEnableOption (
       "use the prebuilt Surface-patched kernel package set pinned by nixos-surface-kernel-cache"
     );
+
+    configureSubstituter = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Add the public binary cache recorded in `cache.nix` to
+        {option}`nix.settings.substituters` and
+        {option}`nix.settings.trusted-public-keys` while the module is enabled.
+        Has no effect until `cache.nix` contains a URL and public key.
+      '';
+    };
   };
 
-  config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = pkgs.stdenv.hostPlatform.system == pins.system;
-        message = "hardware.surface-kernel-cache only provides packages for ${pins.system}";
-      }
-    ];
+  config = lib.mkMerge [
+    (lib.mkIf cfg.enable {
+      assertions = [
+        {
+          assertion = pkgs.stdenv.hostPlatform.system == pins.system;
+          message = "hardware.surface-kernel-cache only provides packages for ${pins.system}";
+        }
+      ];
 
-    # Override nixos-hardware's own boot.kernelPackages so the kernel,
-    # modules, and build inputs match the paths published to the binary cache.
-    boot.kernelPackages = lib.mkForce linuxPackages;
-  };
+      # Override nixos-hardware's own boot.kernelPackages so the kernel,
+      # modules, and build inputs match the paths published to the binary cache.
+      boot.kernelPackages = lib.mkForce linuxPackages;
+    })
+
+    (lib.mkIf (cfg.enable && cfg.configureSubstituter && cacheConfigured) {
+      nix.settings = {
+        substituters = [ cache.url ];
+        trusted-public-keys = [ cache.publicKey ];
+      };
+    })
+  ];
 }
