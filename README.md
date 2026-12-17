@@ -395,5 +395,6 @@ include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
 
 This repository was created and is maintained with assistance from
 **DeepSeek V4.1 Flash 1214** (`deepseek-v4.1-flash-1214`).
-AI-assisted commits use the git identity
-`deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
+AI-assisted commits are authored by the repository owner's GitHub account and
+include the co-author trailer
+`Co-authored-by: deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.

@@ -30,8 +30,11 @@ pipeline for the stock nixos-hardware Surface kernel.
 - Do not make the kernel derivation depend on the consumer's nixpkgs, overlays,
   or `nixpkgs.config`; it must stay derived only from `pins.nix` and
   `kernel.nix`.
-- Preserve the README "License" and "AI attribution" sections and use the repo's
-  AI commit identity (`deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`).
+- Preserve the README "License" and "AI attribution" sections. Author and
+  commit AI-assisted changes as the repository owner's GitHub account
+  (`Fourthstruck`) using GitHub's noreply address, never the owner's personal
+  email, and add the co-author trailer
+  `Co-authored-by: deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`.
 - Keep `.github/workflows/build.yml`'s `extra-trusted-public-keys` value in sync
   with `cache.nix`'s `publicKey`.
 
