@@ -8,12 +8,36 @@ on:
     - cron: "17 4 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: surface-kernel-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate Surface kernel evaluation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Validate Surface kernel evaluation
+        run: scripts/check-eval.sh
+
   build:
+    name: Build and cache Surface kernel
+    needs: validate
+    # Builds run only when a Cachix cache is configured (repository variable
+    # CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN). Pull requests run the
+    # fast validation job only.
+    if: ${{ vars.CACHIX_CACHE_NAME != '' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -35,18 +59,11 @@ jobs:
             experimental-features = nix-command flakes
             accept-flake-config = true
 
-      # Set repository variable CACHIX_CACHE_NAME and secret CACHIX_AUTH_TOKEN.
-      # Without them this workflow still evaluates the kernel, but compiles
-      # locally on the runner and does not publish anything.
       - name: Configure Cachix
-        if: ${{ vars.CACHIX_CACHE_NAME != '' }}
         uses: cachix/cachix-action@v18
         with:
           name: ${{ vars.CACHIX_CACHE_NAME }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
-      - name: Validate Surface kernel evaluation
-        run: scripts/check-eval.sh
 
       - name: Build Surface kernel (all outputs)
         run: nix build --print-out-paths --print-build-logs --no-link '.#linux-surface^*'

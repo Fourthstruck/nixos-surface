@@ -20,13 +20,17 @@ pipeline for the stock nixos-hardware Surface kernel.
   owner's personal `/etc/nixos` contents (including `/etc/nixos/SECRETS`).
 - Do not hardcode a Cachix token or cache credentials in tracked files. CI uses
   GitHub repository variable `CACHIX_CACHE_NAME` and secret
-  `CACHIX_AUTH_TOKEN`.
-- Do not add a `LICENSE` or push/publish the repository without owner approval.
+  `CACHIX_AUTH_TOKEN`. The public cache URL and public signing key in
+  `cache.nix` are not secrets.
+- Do not change repository visibility, push/publish, or add a `LICENSE` without
+  owner approval. The repository is currently private (`Fourthstruck/nixos-surface`).
 - Keep `module.nix` usable both from flakes and from a plain pinned
   `builtins.fetchTarball` import.
 - Do not make the kernel derivation depend on the consumer's nixpkgs, overlays,
   or `nixpkgs.config`; it must stay derived only from `pins.nix` and
   `kernel.nix`.
+- Preserve the README "AI attribution" section and use the repo's AI commit
+  identity (`deepseek v4.1 flash 1214 <deepseek-v4.1-flash-1214@localhost>`).
 
 ## Current validated baseline
 
@@ -75,9 +79,14 @@ only the kernel's own derivation needs to match the cache.
 - `kernel.nix`: fetches the pinned sources, imports the pinned Nixpkgs NixOS
   evaluator with the nixos-hardware Surface module plus a minimal evaluation
   scaffold, and returns `config.boot.kernelPackages`.
-- `module.nix`: defines `hardware.surface-kernel-cache.enable` and forces
-  `boot.kernelPackages` to the pinned `linuxPackages`. The assertions check the
-  system matches `pins.system`.
+- `cache.nix`: public CI binary cache metadata (`url`, `publicKey`). Empty
+  strings disable automatic substituter configuration.
+- `module.nix`: defines `hardware.surface-kernel-cache.enable` and
+  `hardware.surface-kernel-cache.configureSubstituter` (default `true`).
+  Forces `boot.kernelPackages` to the pinned `linuxPackages`; when enabled and
+  cache metadata is present, adds the cache to `nix.settings.substituters` and
+  `nix.settings.trusted-public-keys`. The assertions check the system matches
+  `pins.system`.
 - `flake.nix`: exposes:
   - `packages.x86_64-linux.default` and `.linux-surface` = kernel derivation
   - `legacyPackages.x86_64-linux.linuxPackages` = full linuxPackages set
@@ -85,15 +94,20 @@ only the kernel's own derivation needs to match the cache.
 - `default.nix`: returns the pinned `linuxPackages` for plain Nix imports.
 - `scripts/check-eval.sh`: fast flake evaluation check confirming the kernel
   name and Surface patches are present.
-- `.github/workflows/build.yml`: builds all kernel outputs and publishes via
-  `cachix-action` when `CACHIX_CACHE_NAME` is configured.
+- `.github/workflows/build.yml`:
+  - `validate` runs on pushes, PRs, schedule, and manual dispatch: installs Nix
+    and runs `scripts/check-eval.sh` (no kernel compile).
+  - `build` runs after validation for non-PR events only when repository
+    variable `CACHIX_CACHE_NAME` is set. It installs Nix/Cachix, uploads through
+    `cachix-action@v18` using `CACHIX_AUTH_TOKEN`, and builds all outputs with
+    `nix build '.#linux-surface^*'`.
 
 ## Validation before pushing changes
 
 Run these locally from the repo root:
 
 ```sh
-for f in pins.nix kernel.nix module.nix default.nix flake.nix; do
+for f in pins.nix kernel.nix module.nix cache.nix default.nix flake.nix; do
   nix-instantiate --parse "$f" >/dev/null
 done
 
@@ -139,6 +153,29 @@ nix-instantiate --eval --strict --raw -E '
 It must print the same `drvPath` as the flake package. This checks that the
 module uses the repository pins rather than the consumer's Nixpkgs.
 
+When `cache.nix` is populated, also verify the module adds substituter settings:
+
+```sh
+nix-instantiate --eval --strict --json -E '
+  let
+    e = import <nixpkgs/nixos> {
+      configuration = {
+        imports = [ /absolute/path/to/nixos-surface-kernel-cache/module.nix ];
+        hardware.surface-kernel-cache.enable = true;
+        nixpkgs.hostPlatform = "x86_64-linux";
+        system.stateVersion = "26.05";
+        fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
+        boot.loader.grub.enable = false;
+      };
+    };
+  in
+  {
+    substituters = e.config.nix.settings.substituters;
+    keys = e.config.nix.settings.trusted-public-keys;
+  }
+'
+```
+
 If the corresponding kernel outputs are already in the local store, a
 non-building check can confirm:
 
@@ -149,6 +186,24 @@ nix build --no-link --print-out-paths '.#linux-surface^out'
 Do not run `nix build '.#linux-surface^*'` locally unless you are prepared to
 compile the full kernel (or the outputs are already in the store). CI performs
 the full build.
+
+## Setting up the binary cache
+
+1. Create a public Cachix cache (the GitHub repository can remain private).
+2. Set repository variable `CACHIX_CACHE_NAME` and secret `CACHIX_AUTH_TOKEN`
+   with write access. Never commit the token.
+3. Put the cache URL (`https://<cache>.cachix.org`) and public signing key
+   (`<cache>.cachix.org-1:...`) into `cache.nix` and update README examples.
+4. Commit/push; the next non-PR workflow run validates, compiles, and uploads
+   all kernel outputs. Verify uploads exist in Cachix before switching
+   consumers.
+5. Check module `nix.settings` evaluation as shown above.
+
+If the repository remains private and consumers use flake inputs directly from
+GitHub, Nix needs GitHub credentials for fetching the flake source; plain
+`builtins.fetchTarball` also requires an authenticated URL for private repos
+unless the repository is public. A public Cachix binary cache is readable by
+anyone regardless of repository visibility.
 
 ## Updating pins
 
@@ -190,11 +245,13 @@ old cache paths.
 ## Common failure modes
 
 - **Consumer still compiles locally:** check the cache is configured and trusted,
-  the consumer references the new repo revision, and the module is enabled; verify
-  the consumer's evaluated kernel `drvPath` equals the flake package `drvPath`.
-- **CI has no uploads:** `CACHIX_CACHE_NAME` variable or `CACHIX_AUTH_TOKEN`
-  secret is missing or the token lacks write access to that cache. PRs from forks
-  intentionally have no token and only build.
+  cache metadata is present in `cache.nix`, the consumer references the new
+  repo revision, and the module is enabled; verify the consumer's evaluated
+  kernel `drvPath` equals the flake package `drvPath`.
+- **CI build job skipped:** repository variable `CACHIX_CACHE_NAME` is not set,
+  or the event is a pull request (validation only).
+- **CI has no uploads:** `CACHIX_AUTH_TOKEN` secret is missing or the token lacks
+  write access to that cache.
 - **Surface patches missing:** `scripts/check-eval.sh` fails or patches list is
   wrong; check `pins.surface.module` and the nixos-hardware revision.
 - **Hundreds of "unused option" warnings:** expected with nixos-hardware's
