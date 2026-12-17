@@ -43,8 +43,8 @@ pipeline for the stock nixos-hardware Surface kernel.
 - nixpkgs tarball sha256: `0ylixxka8if69x4q3iyx35dmvxlvi8hfwmkv4mk8mcl43z3vjmlz`
 - nixos-hardware: `30df15cf202a5afb53eb10139ae6b8dc7ab2c920`
 - nixos-hardware tarball sha256: `1byzvh26yvvabh7xjpdx6j2fa731c7gg3zqcv55wkaxqzn8ci2pl`
-- Surface targets: `surface-pro-9` (default), `surface-pro-3`,
-  `surface-pro-intel`, `surface-go`, `surface-laptop-amd` from `pins.surface.targets`
+- Surface targets: 35 targets covering every linux-surface-supported device,
+  default `surface-pro-9`, from `pins.surface.targets`
 - Kernel version option: `"stable"` -> Surface-patched Linux `7.3.1`
 - Evaluated kernel derivation:
   `/nix/store/kp1j6jcw7fr69ll72h8qhkfggxsajp93-linux-7.3.1.drv`
@@ -61,9 +61,10 @@ The package evaluation matches the kernel derivation that was previously
 compiled and booted on the owner's Surface Pro 9 (out and modules outputs were
 already present locally). `dev` was not built locally; CI builds all outputs
 for every supported target with per-target packages (`nix build '.#linux-surface^*'`
-builds the default target; CI enumerates all target packages). All five pinned
-`nixos-hardware` Surface modules currently evaluate to the same derivation
-because they all import `microsoft/surface/common`.
+builds the default target; CI enumerates all target packages). All 35 targets
+currently evaluate to the same derivation because devices without a dedicated
+module use `microsoft/surface/common`, which is also imported by the dedicated
+Surface modules.
 
 ## How cache hits work
 

@@ -22,9 +22,9 @@ in
       default = pins.surface.defaultTarget;
       description = ''
         Supported Surface hardware target from this repository's `pins.nix`.
-        All currently supported nixos-hardware Surface modules share the same
-        stock kernel derivation, but this selects the target whose pinned
-        kernel package set is used.
+        The target list covers every linux-surface-supported device. All
+        targets currently share the same stock kernel derivation, but this
+        selects the target whose pinned kernel package set is used.
       '';
     };
 

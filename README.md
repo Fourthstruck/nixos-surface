@@ -42,28 +42,80 @@ trimming changes to this repository or its cache.
 
 ## Supported hardware
 
-This repository supports the Microsoft Surface modules provided by the pinned
-`nixos-hardware` revision:
+This repository has cache targets for every device listed as supported by
+[linux-surface](https://github.com/linux-surface/linux-surface/wiki/Supported-Devices-and-Features),
+plus two generic `nixos-hardware` module targets. Only five dedicated
+`nixos-hardware` Surface modules exist; devices without one use
+`microsoft/surface/common` for kernel evaluation. The target selects which
+pinned kernel package set is cached, so continue importing your device's
+`nixos-hardware` module (or `microsoft/surface/common` plus model tweaks) for
+non-kernel hardware configuration.
 
-| Device / range | `nixos-hardware` module | Target name | Status |
-|---|---|---|---|
-| Microsoft Surface Pro 9 | `microsoft/surface-pro/9` | `surface-pro-9` | Supported and cached (default) |
-| Microsoft Surface Pro 3 | `microsoft/surface-pro/3` | `surface-pro-3` | Supported and cached |
-| Microsoft Surface Pro (generic Intel range) | `microsoft/surface/surface-pro-intel` | `surface-pro-intel` | Supported and cached |
-| Microsoft Surface Go (Go 1 and compatible range) | `microsoft/surface/surface-go` | `surface-go` | Supported and cached |
-| Microsoft Surface Laptop (AMD range) | `microsoft/surface/surface-laptop-amd` | `surface-laptop-amd` | Supported and cached |
+All targets currently evaluate to the same stock Surface-patched kernel
+derivation and share one cached build. The flake, module, and CI evaluate every
+target independently so a future hardware module with a different kernel
+derivation is still built, signed, and published. Support here means the
+linux-surface kernel and cached package set are available; this repository has
+not tested every device on physical hardware.
 
-All of these modules import `microsoft/surface/common`, so for the current
-baseline they evaluate to the same stock Surface-patched kernel derivation and
-share one cached build. The flake, module, and CI evaluate every target
-independently so a future hardware module with a different kernel derivation is
-still built, signed, and published. Support here means the upstream
-`nixos-hardware` module and cached kernel are available; this repository has not
-tested every device on physical hardware.
+### Surface Pro
 
-Other Surface models not covered by one of these `nixos-hardware` modules are
-not configured here yet. Adding one requires adding its module to `pins.nix`
-and validating evaluation in CI.
+| Device | Target name | Kernel module |
+|---|---|---|
+| Surface Pro (1st generation) | `surface-pro` | `microsoft/surface/common` |
+| Surface Pro 2 | `surface-pro-2` | `microsoft/surface/common` |
+| Surface Pro 3 | `surface-pro-3` | `microsoft/surface-pro/3` |
+| Surface Pro 4 | `surface-pro-4` | `microsoft/surface/common` |
+| Surface Pro (5th generation / 2017) | `surface-pro-5` | `microsoft/surface/common` |
+| Surface Pro 6 | `surface-pro-6` | `microsoft/surface/common` |
+| Surface Pro 7 | `surface-pro-7` | `microsoft/surface/common` |
+| Surface Pro 7+ | `surface-pro-7-plus` | `microsoft/surface/common` |
+| Surface Pro 8 | `surface-pro-8` | `microsoft/surface/common` |
+| Surface Pro 9 (Intel) | `surface-pro-9` | `microsoft/surface-pro/9` |
+| Surface Pro 10 | `surface-pro-10` | `microsoft/surface/common` |
+| Generic Surface Pro Intel range | `surface-pro-intel` | `microsoft/surface/surface-pro-intel` |
+
+### Surface Go
+
+| Device | Target name | Kernel module |
+|---|---|---|
+| Surface Go (1st generation) | `surface-go` | `microsoft/surface/surface-go` |
+| Surface Go 2 | `surface-go-2` | `microsoft/surface/surface-go` |
+| Surface Go 3 | `surface-go-3` | `microsoft/surface/surface-go` |
+| Surface Go 4 | `surface-go-4` | `microsoft/surface/surface-go` |
+
+### Surface Laptop
+
+| Device | Target name | Kernel module |
+|---|---|---|
+| Surface Laptop (1st generation) | `surface-laptop` | `microsoft/surface/common` |
+| Surface Laptop 2 | `surface-laptop-2` | `microsoft/surface/common` |
+| Surface Laptop 3 (AMD) | `surface-laptop-3-amd` | `microsoft/surface/surface-laptop-amd` |
+| Surface Laptop 3 (Intel) | `surface-laptop-3-intel` | `microsoft/surface/common` |
+| Surface Laptop 4 (AMD) | `surface-laptop-4-amd` | `microsoft/surface/surface-laptop-amd` |
+| Surface Laptop 4 (Intel) | `surface-laptop-4-intel` | `microsoft/surface/common` |
+| Surface Laptop 5 | `surface-laptop-5` | `microsoft/surface/common` |
+| Surface Laptop 6 | `surface-laptop-6` | `microsoft/surface/common` |
+| Surface Laptop Go (1st generation) | `surface-laptop-go` | `microsoft/surface/common` |
+| Surface Laptop Go 2 | `surface-laptop-go-2` | `microsoft/surface/common` |
+| Surface Laptop Go 3 | `surface-laptop-go-3` | `microsoft/surface/common` |
+| Surface Laptop SE | `surface-laptop-se` | `microsoft/surface/common` |
+| Generic Surface Laptop AMD range | `surface-laptop-amd` | `microsoft/surface/surface-laptop-amd` |
+
+### Surface Laptop Studio, Surface Book, and Surface 3
+
+| Device | Target name | Kernel module |
+|---|---|---|
+| Surface Laptop Studio (SLS1) | `surface-laptop-studio` | `microsoft/surface/common` |
+| Surface Laptop Studio 2 (SLS2) | `surface-laptop-studio-2` | `microsoft/surface/common` |
+| Surface Book (1st generation) | `surface-book` | `microsoft/surface/common` |
+| Surface Book 2 | `surface-book-2` | `microsoft/surface/common` |
+| Surface Book 3 | `surface-book-3` | `microsoft/surface/common` |
+| Surface 3 | `surface-3` | `microsoft/surface/common` |
+
+Devices listed by linux-surface as unsupported or as needing more data (for
+example Surface Pro X, Surface Pro 9 ARM, Surface Pro 11/12, Surface Laptop 7,
+and the Surface Studio line) are not cache targets here.
 
 ## Current baseline
 
@@ -74,7 +126,7 @@ Validated 2026-12-17:
 | NixOS / nixpkgs | 26.05 stable channel (`26.05.15439.9aa1957a9779`) |
 | nixpkgs revision | `9aa1957a97793db1ac0df0b9f6a9d1da286a24f9` |
 | nixos-hardware revision | `30df15cf202a5afb53eb10139ae6b8dc7ab2c920` |
-| Surface targets | `surface-pro-9` (default), `surface-pro-3`, `surface-pro-intel`, `surface-go`, `surface-laptop-amd` |
+| Surface targets | 35 targets covering every linux-surface-supported device (see table); default `surface-pro-9` |
 | `hardware.microsoft-surface.kernelVersion` | `"stable"` (Surface-patched Linux `7.3.1`) |
 | Kernel outputs | `out`, `modules`, `dev` |
 
@@ -245,9 +297,9 @@ The module forces `boot.kernelPackages` to that pinned package set; it does not
 provide the rest of nixos-hardware's Surface tweaks (kernel parameters,
 firmware, sensors, etc.), so keep importing the nixos-hardware Surface module.
 
-For a device other than the default Surface Pro 9, import the matching
-`nixos-hardware` module from the support table and optionally set the target
-name:
+For a device other than the default Surface Pro 9, import the device's
+`nixos-hardware` module if one exists, or `microsoft/surface/common` plus any
+model-specific tweaks, and optionally set the target name:
 
 ```nix
 imports = [
@@ -260,10 +312,10 @@ hardware.surface-kernel-cache.target = "surface-go";
 hardware.microsoft-surface.kernelVersion = "stable";
 ```
 
-`hardware.surface-kernel-cache.target` defaults to `surface-pro-9`. All current
-hardware targets share the same stock kernel derivation, but selecting the
-target keeps the configuration explicit if a future target needs a separate
-cached kernel.
+`hardware.surface-kernel-cache.target` defaults to `surface-pro-9`. The target
+list covers every linux-surface-supported device, and all current targets share
+the same stock kernel derivation. Selecting the target keeps the configuration
+explicit if a future target needs a separate cached kernel.
 
 ### Manual substituter configuration
 
