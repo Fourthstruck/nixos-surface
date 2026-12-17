@@ -137,18 +137,15 @@ manage substituters yourself).
 
 ### Option B: Channel / plain `configuration.nix`
 
-Pin this repository to a commit with `builtins.fetchGit` and import the module.
-The commit revision pins the source, so no tarball hash is needed:
-
-```sh
-git ls-remote https://github.com/Fourthstruck/nixos-surface.git main
-```
+Fetch this repository's `main` branch with `builtins.fetchGit` and import the
+module. No revision or tarball hash is needed, so your configuration follows
+new commits and kernel pin updates from this repository:
 
 ```nix
 let
   surfaceKernelCache = builtins.fetchGit {
     url = "https://github.com/Fourthstruck/nixos-surface.git";
-    rev = "REPO_REV";
+    ref = "main";
   };
 in
 {
@@ -164,8 +161,15 @@ in
 }
 ```
 
-`module.nix` also works from a pinned `builtins.fetchTarball` import if you
-prefer tarball fetches.
+Nix caches branch-based `fetchGit` lookups according to `tarball-ttl` (default
+one hour). Rebuild with `sudo nixos-rebuild switch --refresh` (or add
+`--option tarball-ttl 0`) to force checking `main` immediately after updating
+this repository. Wait for the corresponding CI run to publish new cache assets
+before rebuilding; otherwise Nix will compile a new kernel locally.
+
+For exact reproducibility, add `rev = "COMMIT_SHA";` to the `fetchGit` call
+instead of tracking `main`. `module.nix` also works from a pinned
+`builtins.fetchTarball` import if you prefer tarball fetches.
 
 `module.nix` evaluates the kernel from its own pinned Nixpkgs and
 nixos-hardware sources, so your system's `nixpkgs` can be at a different
