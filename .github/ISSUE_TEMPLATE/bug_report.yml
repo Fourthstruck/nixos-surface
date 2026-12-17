@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a broken build, cache issue, module bug, or documentation error.
+title: "bug: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What is wrong, and what did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include commands and relevant configuration snippets. Remove all secrets and private data.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Actual and expected results
+      description: Include error messages or logs when helpful.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Surface model, NixOS/nixpkgs revision, and repository revision if relevant.
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing performed
+      description: If this was an AI-assisted change or suggestion, describe what you reviewed and tested.

@@ -1,0 +1,35 @@
+name: Hardware support request
+description: Request support for another Surface model or report hardware compatibility details.
+title: "hardware: "
+labels:
+  - hardware
+  - enhancement
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Surface model
+      description: Exact model and any configuration details that distinguish it.
+      placeholder: e.g. Microsoft Surface Pro 9
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: nixos-hardware module
+      description: Existing nixos-hardware module path, if known.
+      placeholder: e.g. microsoft/surface-pro/9
+  - type: textarea
+    id: details
+    attributes:
+      label: Compatibility details
+      description: Kernel version, patches, hardware tweaks, and what needs to be built or cached.
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing capability
+      description: Can you test on the device? Note how you would verify the cached kernel boots and works.
+    validations:
+      required: true

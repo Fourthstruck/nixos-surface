@@ -3,8 +3,17 @@ name: Build Surface kernel
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - AGENTS.md
+      - CODE_OF_CONDUCT.md
+      - LICENSE
+      - README.md
+      - agents.md
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Daily health/refresh check at 04:17 UTC.
+    - cron: '17 4 * * *'
 
 permissions:
   contents: read
@@ -67,7 +76,75 @@ jobs:
             | tee "$RUNNER_TEMP/kernel-paths.txt"
           test -s "$RUNNER_TEMP/kernel-paths.txt"
 
+      - name: Check whether release cache is already complete
+        id: cache-status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cache_url="https://github.com/${{ github.repository }}/releases/download/kernel-cache"
+          public_key="fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA="
+          mapfile -t kernel_paths < "$RUNNER_TEMP/kernel-paths.txt"
+
+          complete=true
+          if ! gh release view kernel-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            complete=false
+          fi
+
+          if [ "$complete" = true ]; then
+            tmp="$RUNNER_TEMP/cache-check"
+            rm -rf "$tmp"
+            mkdir -p "$tmp"
+            mapfile -t release_assets < <(
+              gh release view kernel-cache --repo "$GITHUB_REPOSITORY" \
+                --json assets \
+                --jq '.assets[] | select(.state == "uploaded") | .name'
+            )
+            declare -A have=()
+            for name in "${release_assets[@]}"; do
+              have["$name"]=1
+            done
+
+            if [ -z "${have[nix-cache-info]:-}" ]; then
+              echo "Missing nix-cache-info asset"
+              complete=false
+            fi
+
+            for path in "${kernel_paths[@]}"; do
+              [ "$complete" = true ] || break
+              base="${path##*/}"
+              hash="${base%%-*}"
+              narinfo="${hash}.narinfo"
+              if [ -z "${have[$narinfo]:-}" ]; then
+                echo "Missing $narinfo"
+                complete=false
+                break
+              fi
+              gh release download kernel-cache --repo "$GITHUB_REPOSITORY" \
+                --pattern "$narinfo" --dir "$tmp" --clobber
+              nar_url="$(sed -n 's/^URL: //p' "$tmp/$narinfo")"
+              if [ -z "$nar_url" ] || [ -z "${have[$nar_url]:-}" ]; then
+                echo "Missing NAR asset for $narinfo"
+                complete=false
+                break
+              fi
+            done
+
+            if [ "$complete" = true ] && ! nix store verify \
+              --store "$cache_url" \
+              --no-contents \
+              --sigs-needed 1 \
+              --trusted-public-keys "$public_key" \
+              "${kernel_paths[@]}" >/dev/null; then
+              echo "Release cache signature check failed"
+              complete=false
+            fi
+          fi
+
+          echo "Cache complete: $complete"
+          echo "complete=$complete" >> "$GITHUB_OUTPUT"
+
       - name: Sign kernel outputs
+        if: steps.cache-status.outputs.complete != 'true'
         env:
           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
         run: |
@@ -82,6 +159,7 @@ jobs:
           rm -f "$RUNNER_TEMP/nix-cache-key"
 
       - name: Assemble Nix binary cache
+        if: steps.cache-status.outputs.complete != 'true'
         run: |
           cache_dir="$RUNNER_TEMP/nix-binary-cache"
           rm -rf "$cache_dir"
@@ -102,6 +180,7 @@ jobs:
           ls -lh "$cache_dir"
 
       - name: Publish to GitHub Release cache
+        if: steps.cache-status.outputs.complete != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

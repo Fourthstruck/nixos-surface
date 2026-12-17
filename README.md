@@ -62,9 +62,13 @@ and `default.nix` all evaluate the same derivation from those pins.
 - `default.nix` — returns the pinned `linuxPackages` set for plain Nix imports.
 - `scripts/check-eval.sh` — confirms the flake package is the Surface-patched
   kernel (evaluation only, no compile).
-- `.github/workflows/build.yml` — validates every push/PR; builds, signs, and
-  publishes all kernel outputs to a GitHub Release on pushes to `main` and
-  manual dispatch.
+- `.github/workflows/build.yml` — validates every push/PR, manual dispatch,
+  and daily schedule; builds, signs, and publishes all kernel outputs to a
+  GitHub Release when the release cache is missing or outdated.
+- `.github/ISSUE_TEMPLATE/` — bug, enhancement, hardware-support, and
+  kernel-pin issue forms with automatic category labels.
+- `CODE_OF_CONDUCT.md` — community expectations, including AI-assisted
+  contribution rules (understand, test, and review your code).
 - `LICENSE` — GPL-2.0-only license text.
 - `AGENTS.md` — maintenance and pin-update instructions.
 
@@ -94,11 +98,22 @@ and `NIX_CACHE_SIGNING_KEY` for signing. If the signing key is ever rotated,
 update `cache.nix`, the workflow's `extra-trusted-public-keys`, and the GitHub
 secret together.
 
-The `validate` job runs on every push, pull request, and manual dispatch. The
-`build` job runs for non-PR events only: it validates first, substitutes from
-the existing release cache when available, otherwise compiles the kernel, then
-uploads all outputs. The first build on a fresh pin set takes a while; later
-pushes with unchanged pins reuse the cache.
+The `validate` job runs on pushes, pull requests, manual dispatches, and the
+daily schedule (04:17 UTC). The `build` job runs for non-PR events only: it
+validates first, substitutes from the existing release cache when available,
+otherwise compiles the kernel. Before signing or uploading, it checks whether
+the release already contains `nix-cache-info`, the NAR asset for every kernel
+output, and `.narinfo` files with valid signatures from the current public key.
+If the cache is complete, signing, assembly, and upload are skipped, so a daily
+run is only a short cache-health check. If anything is missing or the signing
+key changed, the workflow signs, assembles, and uploads the assets. The first
+build on a fresh pin set takes a while; later pushes and scheduled runs with
+unchanged pins reuse the cache.
+
+GitHub disables scheduled workflows after 60 days without repository activity;
+re-enable the schedule from the Actions tab or push a commit if the repository
+has been inactive for that long. Docs-only pushes (`README.md`, `AGENTS.md`,
+`CODE_OF_CONDUCT.md`, `LICENSE`) are ignored by the push trigger.
 
 ## 2. Consume the cache in NixOS
 
@@ -237,6 +252,18 @@ and cache paths.
   package set. Continue using `nixos-hardware`'s Surface module for kernel
   parameters, firmware, and other hardware configuration.
 - **Architecture:** Only `x86_64-linux` is pinned and cached.
+
+## Contributing and issues
+
+Please follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). AI-assisted
+contributions are allowed as long as contributors understand, test, and review
+their code and can explain it during review.
+
+Use the issue templates to categorize reports: bug reports get `bug`;
+improvements get `enhancement`; hardware requests get `hardware` and
+`enhancement`; kernel pin updates get `kernel` and `cache`. Additional labels
+include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
+`ai-assisted`, `good first issue`, and `help wanted`.
 
 ## AI attribution
 

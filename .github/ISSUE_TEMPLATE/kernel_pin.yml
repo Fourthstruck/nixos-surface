@@ -1,0 +1,26 @@
+name: Kernel pin update
+description: Track an update to Nixpkgs, nixos-hardware, the Surface kernel version, or cache signing.
+title: "kernel pin: "
+labels:
+  - kernel
+  - cache
+body:
+  - type: textarea
+    id: changes
+    attributes:
+      label: Proposed pin changes
+      description: List the proposed nixpkgs revision, nixos-hardware revision, Surface module, and kernelVersion option.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation
+      description: Include evaluation output, expected kernel derivation path, and patch verification.
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing status
+      description: Note whether the new kernel was tested on a Surface Pro 9 and what remains untested.

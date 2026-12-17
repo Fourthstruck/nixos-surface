@@ -102,14 +102,26 @@ only the kernel's own derivation needs to match the cache.
 - `scripts/check-eval.sh`: fast flake evaluation check confirming the kernel
   name and Surface patches are present.
 - `.github/workflows/build.yml`:
-  - `validate` runs on pushes, PRs, and manual dispatch: installs Nix and runs
+  - Triggers on pushes to `main` (excluding docs-only paths), pull requests,
+    manual dispatch, and daily at 04:17 UTC (`schedule`).
+  - `validate` runs on all triggers: installs Nix and runs
     `scripts/check-eval.sh` (no kernel compile).
   - `build` runs after validation for non-PR events with `contents: write`. It
-    configures the existing release cache as a substituter, builds all kernel
-    outputs with `nix build '.#linux-surface^*'`, signs the outputs using
-    `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary cache, rewrites
-    `nar/` URLs to flat asset names, and uploads the assets to the
-    `kernel-cache` GitHub Release via `gh release create`/`gh release upload`.
+    configures the existing release cache as a substituter, builds/substitutes
+    all kernel outputs with `nix build '.#linux-surface^*'`, and checks whether
+    the release already has `nix-cache-info`, the NAR asset referenced by each
+    output's `.narinfo`, and valid signatures from the current public key. If
+    complete, signing, assembly, and upload are skipped. Otherwise it signs the
+    outputs using `NIX_CACHE_SIGNING_KEY`, assembles a flat `file://` binary
+    cache, rewrites `nar/` URLs to flat asset names, and uploads the assets to
+    the `kernel-cache` GitHub Release via `gh release create`/`gh release
+    upload`. The signature verification also makes a signing-key rotation
+    republish existing paths automatically once the public key is updated.
+- `.github/ISSUE_TEMPLATE/`: issue forms for bugs, enhancements, hardware
+  support, and kernel pin updates; templates apply `bug`, `enhancement`,
+  `hardware`, `kernel`, and `cache` labels.
+- `CODE_OF_CONDUCT.md`: community expectations and AI-assisted contribution
+  policy (understand, test, and review all code).
 - `LICENSE`: GPL-2.0-only license text.
 
 ## Validation before pushing changes
