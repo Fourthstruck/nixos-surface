@@ -25,8 +25,8 @@ pipeline for the stock nixos-hardware Surface kernel.
   repository is public on GitHub (`Fourthstruck/nixos-surface`) under
   `GPL-2.0-only`, matching the Linux kernel. The public repository is required
   so GitHub Release assets can be used as an unauthenticated Nix substituter.
-- Keep `module.nix` usable both from flakes and from a plain pinned
-  `builtins.fetchTarball` import.
+- Keep `module.nix` usable from flakes and from plain pinned
+  `builtins.fetchGit`/`builtins.fetchTarball` imports.
 - Do not make the kernel derivation depend on the consumer's nixpkgs, overlays,
   or `nixpkgs.config`; it must stay derived only from `pins.nix` and
   `kernel.nix`.

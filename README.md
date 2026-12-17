@@ -137,19 +137,18 @@ manage substituters yourself).
 
 ### Option B: Channel / plain `configuration.nix`
 
-Pin this repository to a commit tarball with `builtins.fetchTarball` and import
-the module. Compute the tarball hash with:
+Pin this repository to a commit with `builtins.fetchGit` and import the module.
+The commit revision pins the source, so no tarball hash is needed:
 
 ```sh
-nix-prefetch-url --unpack --type sha256 \
-  https://github.com/Fourthstruck/nixos-surface/archive/REPO_REV.tar.gz
+git ls-remote https://github.com/Fourthstruck/nixos-surface.git main
 ```
 
 ```nix
 let
-  surfaceKernelCache = builtins.fetchTarball {
-    url = "https://github.com/Fourthstruck/nixos-surface/archive/REPO_REV.tar.gz";
-    sha256 = "REPO_TARBALL_SHA256";
+  surfaceKernelCache = builtins.fetchGit {
+    url = "https://github.com/Fourthstruck/nixos-surface.git";
+    rev = "REPO_REV";
   };
 in
 {
@@ -164,6 +163,9 @@ in
   hardware.microsoft-surface.kernelVersion = "stable";
 }
 ```
+
+`module.nix` also works from a pinned `builtins.fetchTarball` import if you
+prefer tarball fetches.
 
 `module.nix` evaluates the kernel from its own pinned Nixpkgs and
 nixos-hardware sources, so your system's `nixpkgs` can be at a different
