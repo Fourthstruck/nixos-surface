@@ -22,9 +22,9 @@ pipeline for the stock nixos-hardware Surface kernel.
   uses GitHub secret `NIX_CACHE_SIGNING_KEY` and the automatic `GITHUB_TOKEN`.
   The public cache URL and public signing key in `cache.nix` are not secrets.
 - Do not change repository visibility or license without maintainer approval.
-  The repository is public on GitHub (`Fourthstruck/nixos-surface`) under
-  `GPL-2.0-only`, matching the Linux kernel. The public repository is required
-  so GitHub Release assets can be used as an unauthenticated Nix substituter.
+  The repository must be public on GitHub under `GPL-2.0-only`, matching the
+  Linux kernel. Public visibility is required so GitHub Release assets can be
+  used as an unauthenticated Nix substituter.
 - Keep `module.nix` usable from flakes and from plain `builtins.fetchGit`
   (repo-tracking or pinned) and pinned `builtins.fetchTarball` imports.
 - Do not make the kernel derivation depend on the consumer's nixpkgs, overlays,
@@ -60,9 +60,8 @@ pipeline for the stock nixos-hardware Surface kernel.
   - `modules`: `/nix/store/m4fn4smz7bfxyi78riyv9xqqd6qj4pb0-linux-7.3.1-modules`
   - `dev`: `/nix/store/1ilj5nkmxz0l82rad5986qcz0c8fs5y6-linux-7.3.1-dev`
 - Release cache tag: `kernel-cache`
-- Cache URL:
-  `https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache`
-- Signing key name: `fourthstruck-nixos-surface-1`
+- Cache URL: see `cache.nix`
+- Signing key name: the public key identifier in `cache.nix`
 
 The package evaluation matches the kernel derivation that was previously
 compiled and booted on a Surface Pro 9 (out and modules outputs were already
@@ -227,12 +226,10 @@ nix-instantiate --eval --strict --json -E '
 '
 ```
 
-Expected entries:
+Expected entries must match the values in `cache.nix`:
 
-- substituter:
-  `https://github.com/Fourthstruck/nixos-surface/releases/download/kernel-cache`
-- key:
-  `fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA=`
+- substituter: the `url` value from `cache.nix`
+- key: the `publicKey` value from `cache.nix`
 
 If the corresponding kernel outputs are already in the local store, a
 non-building check can confirm:
@@ -249,14 +246,17 @@ the full build.
 
 The cache URL is fixed. Only the signing key needs setup:
 
-1. Generate a Nix signing key pair without printing the private key:
+1. Generate a Nix signing key pair without printing the private key. Use the
+   key name matching the public key identifier in `cache.nix`:
 
    ```sh
    umask 077
    keyfile=$(mktemp)
+   key_name='<key-name-from-cache.nix>'
    nix --extra-experimental-features nix-command key generate-secret \
-     --key-name fourthstruck-nixos-surface-1 > "$keyfile"
-   gh secret set NIX_CACHE_SIGNING_KEY -R Fourthstruck/nixos-surface < "$keyfile"
+     --key-name "$key_name" > "$keyfile"
+   gh secret set NIX_CACHE_SIGNING_KEY \
+     -R "$(gh repo view --json nameWithOwner -q .nameWithOwner)" < "$keyfile"
    nix --extra-experimental-features nix-command key convert-secret-to-public < "$keyfile"
    rm -f "$keyfile"
    ```
