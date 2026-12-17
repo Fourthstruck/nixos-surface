@@ -23,7 +23,8 @@ The exact revisions, URLs, and hashes are recorded in `pins.nix` and its pinned
 Public copies of the corresponding source are available from those pinned
 upstream locations. If a pinned upstream source is no longer reachable, request
 the corresponding source through this repository's issue tracker and the
-maintainers will make it available.
+maintainers will make it available. Questions or concerns about licensing can
+be raised in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2).
 
 This written offer for corresponding source is valid for at least three years
 from the date a given prebuilt binary was published.

@@ -47,6 +47,9 @@ are not stored in git history, so `git fetch`/`builtins.fetchGit` cannot fetch
 them. See [Git fetch vs. binary cache downloads](#git-fetch-vs-binary-cache-downloads)
 for the retrieval details.
 
+Questions or concerns about licensing and corresponding-source availability
+belong in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2).
+
 ## Supported hardware
 
 This repository has cache targets for every device listed as supported by
@@ -435,6 +438,10 @@ improvements get `enhancement`; hardware requests get `hardware` and
 `enhancement`; kernel pin updates get `kernel` and `cache`. Additional labels
 include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
 `ai-assisted`, `good first issue`, and `help wanted`.
+
+For licensing and corresponding-source questions or concerns, comment in the
+[Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2)
+instead of opening an issue.
 
 ## AI attribution
 
