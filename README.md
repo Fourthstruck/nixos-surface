@@ -21,6 +21,18 @@ driver-trimming patches or other kernel configuration changes.
 Licensed under the GNU General Public License v2.0 only (`GPL-2.0-only`), the
 same license as the Linux kernel. See [`LICENSE`](LICENSE).
 
+## Supported hardware
+
+Only the Surface Pro 9 is supported and cached by this repository for now:
+
+| Device | `nixos-hardware` module | Status |
+|---|---|---|
+| Microsoft Surface Pro 9 | `microsoft/surface-pro/9` | Supported and cached |
+| Other Microsoft Surface models | other `nixos-hardware` modules | Not built or cached here yet |
+
+Supporting another Surface model requires adding its `nixos-hardware` module to
+this repository's pins/evaluation and building a new cached kernel in CI.
+
 ## Current baseline
 
 Validated 2026-12-17:
