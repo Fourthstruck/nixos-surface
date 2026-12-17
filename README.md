@@ -122,6 +122,10 @@ nix-prefetch-url --unpack --type sha256 \
   https://github.com/Fourthstruck/nixos-surface/archive/REPO_REV.tar.gz
 ```
 
+If the repository is private, fetching that tarball (or a flake input from it)
+requires GitHub authentication configured for Nix, or the repository must be
+public. The public Cachix cache itself needs no authentication.
+
 ```nix
 let
   surfaceKernelCache = builtins.fetchTarball {
