@@ -40,6 +40,13 @@ is also published as a release asset together with `LICENSE`, for the written
 corresponding-source offer. Do not add non-GPL-compatible code, blobs, or
 trimming changes to this repository or its cache.
 
+Git and GitHub Releases serve different parts of the distribution: repository
+source and build scripts are fetched from git, while prebuilt kernel binaries
+are Release assets downloaded over HTTPS as a Nix binary cache. Release assets
+are not stored in git history, so `git fetch`/`builtins.fetchGit` cannot fetch
+them. See [Git fetch vs. binary cache downloads](#git-fetch-vs-binary-cache-downloads)
+for the retrieval details.
+
 ## Supported hardware
 
 This repository has cache targets for every device listed as supported by
@@ -213,6 +220,31 @@ anything is missing or the signing key changed, the workflow signs, assembles,
 and uploads the assets to the release tagged with that kernel version. The
 first build on a fresh pin set takes a while; later pushes and scheduled runs
 with unchanged pins reuse the cache.
+
+### Git fetch vs. binary cache downloads
+
+GitHub Releases and git are separate delivery mechanisms for this repository:
+
+- `builtins.fetchGit` and flake inputs such as
+  `github:Fourthstruck/nixos-surface` pull repository **source only**
+  (`module.nix`, `flake.nix`, `pins.nix`, and the build scripts). They cannot
+  pull GitHub Release assets.
+- A release tag such as `7.3.1` is only a git tag marking source history. The
+  cache files (`nix-cache-info`, `<store-hash>.narinfo`, and
+  `<store-hash>.nar.xz`) are attached to the release separately and are not
+  stored in git.
+- Nix obtains the prebuilt kernel binaries over HTTPS from the release URL as a
+  binary cache substituter. `module.nix` configures the URL for the evaluated
+  kernel version, for example
+  `https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`.
+  Nix downloads `nix-cache-info`, `.narinfo`, and `.nar.xz` files from that URL
+  when substituting.
+- To retrieve the corresponding source and build definitions, clone or
+  git-fetch this repository at the commit you are using and follow the pinned
+  upstream revisions and hashes in [`pins.nix`](pins.nix). Each versioned
+  release also attaches [`LICENSE`](LICENSE) and
+  [`SOURCE_OFFER.md`](SOURCE_OFFER.md), which explains the written offer for
+  corresponding source.
 
 The workflow concurrency group allows only one active run for `main` and keeps
 queued runs pending instead of cancelling active work. After a successful run,

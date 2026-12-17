@@ -332,7 +332,8 @@ commits keep substituting.
   tagged with the kernel version are public, `cache.nix`'s URL/public key are
   trusted, the consumer references the new repo revision, and the module is
   enabled; verify the consumer's evaluated kernel `drvPath` equals the flake
-  package `drvPath`.
+  package `drvPath`. Remember that `fetchGit` retrieves source only; cached
+  binaries come from the HTTPS release substituter.
 - **404 fetching `nix-cache-info`:** the repository is private, the release for
   that kernel version does not exist yet, or the first CI build for that version
   has not uploaded assets.

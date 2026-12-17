@@ -27,3 +27,16 @@ maintainers will make it available.
 
 This written offer for corresponding source is valid for at least three years
 from the date a given prebuilt binary was published.
+
+## Retrieving source and binaries
+
+Repository source and build definitions are retrieved with git (`git clone` or
+`git fetch`) or with Nix (`builtins.fetchGit` / a flake input). A GitHub Release
+tag such as `7.3.1` identifies source history in git.
+
+Prebuilt kernel binaries, `LICENSE`, and this notice are GitHub Release assets.
+They are downloaded over HTTPS by Nix as a binary cache substituter (for example
+from
+`https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`) and
+are not stored in git history. `git fetch` and `builtins.fetchGit` retrieve
+source only and cannot retrieve Release assets.
