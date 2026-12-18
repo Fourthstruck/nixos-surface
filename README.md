@@ -20,6 +20,13 @@ exact cached derivation.
 This repository only caches the stock Surface kernel. It does not apply any
 driver-trimming patches or other kernel configuration changes.
 
+## Disclaimer
+
+This project is independent and is not affiliated with, endorsed by, or
+sponsored by Microsoft Corporation, the linux-surface project, or the NixOS
+Foundation. Microsoft Surface, NixOS, and other names are trademarks of their
+respective owners.
+
 ## License
 
 This repository's own files are licensed under the GNU General Public License
