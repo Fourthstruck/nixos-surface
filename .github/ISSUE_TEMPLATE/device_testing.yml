@@ -1,0 +1,81 @@
+name: Device testing report
+description: Report whether the cached Surface kernel boots and works on your device.
+title: "device testing: "
+labels:
+  - needs-testing
+  - hardware
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CI builds and cache-checks every supported target, but not every device
+        has been tested on physical hardware. Reports here help track which
+        targets are verified. Remove secrets, serial numbers, and private data
+        before submitting.
+  - type: input
+    id: device
+    attributes:
+      label: Surface model
+      description: Exact model and any configuration details that distinguish it.
+      placeholder: e.g. Microsoft Surface Pro 9 (Intel)
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Cache target
+      description: Target name from the README support table.
+      placeholder: e.g. surface-pro-9
+    validations:
+      required: true
+  - type: input
+    id: kernel
+    attributes:
+      label: Kernel version
+      description: Output of `uname -r` after booting the cached kernel.
+      placeholder: e.g. 7.3.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: How was the kernel obtained?
+      options:
+        - Substituted from the GitHub Release cache
+        - Built locally from the pinned sources
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Boots and works normally
+        - Boots with issues
+        - Does not boot
+        - Other / partial result
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What works and what does not?
+      description: Note display, touch, pen, keyboard, Wi-Fi, Bluetooth, audio, suspend, cameras, sensors, and any workarounds.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or errors
+      description: Include relevant `dmesg`, journal, or build output. Remove private data and secrets.
+  - type: input
+    id: nixos
+    attributes:
+      label: NixOS / nixpkgs revision
+      description: Output of `nixos-version --json`, or the flake lock revision if known.
+  - type: textarea
+    id: testing
+    attributes:
+      label: Testing performed
+      description: If an AI tool helped produce this report or configuration, describe what you personally reviewed and verified.

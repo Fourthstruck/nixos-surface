@@ -150,8 +150,9 @@ only the kernel's own derivation needs to match the cache.
     the workflow dispatches a follow-up `build.yml` run for `main`; this chains
     builds until the latest `main` cache is complete.
 - `.github/ISSUE_TEMPLATE/`: issue forms for bugs, enhancements, hardware
-  support, and kernel pin updates; templates apply `bug`, `enhancement`,
-  `hardware`, `kernel`, and `cache` labels.
+  support, device testing reports, and kernel pin updates; templates apply
+  `bug`, `enhancement`, `hardware`, `needs-testing`, `kernel`, and `cache`
+  labels.
 - `CODE_OF_CONDUCT.md`: community expectations and AI-assisted contribution
   policy (understand, test, and review all code).
 - `SOURCE_OFFER.md`: GPL-2.0 corresponding-source availability statement.

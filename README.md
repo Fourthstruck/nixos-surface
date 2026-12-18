@@ -68,6 +68,19 @@ derivation is still built, signed, and published. Support here means the
 linux-surface kernel and cached package set are available; this repository has
 not tested every device on physical hardware.
 
+### Device testing reports
+
+CI builds and cache-checks every target, but physical hardware testing is
+community-driven. If you boot the cached kernel on a Surface device, please
+[open a device testing report](https://github.com/Fourthstruck/nixos-surface/issues/new?template=device_testing.yml)
+with your model, target name, `uname -r`, whether Nix substituted or compiled
+the kernel, and what works or fails. Reports are tracked with the
+`needs-testing` label:
+https://github.com/Fourthstruck/nixos-surface/issues?q=label%3Aneeds-testing
+
+A report is not required to use the cache, but it is the only way the project
+can record which devices have actually been verified.
+
 ### Surface Pro
 
 | Device | Target name | Kernel module |
@@ -165,8 +178,8 @@ evaluates to the same derivation, and the flake package, NixOS module,
   and the daily schedule; builds, signs, and publishes all supported target
   outputs when the release cache is missing or outdated, and queues follow-up
   runs when `main` advances during a long build.
-- `.github/ISSUE_TEMPLATE/` — bug, enhancement, hardware-support, and
-  kernel-pin issue forms with automatic category labels.
+- `.github/ISSUE_TEMPLATE/` — bug, enhancement, hardware-support,
+  device-testing, and kernel-pin issue forms with automatic category labels.
 - `CODE_OF_CONDUCT.md` — community expectations, including AI-assisted
   contribution rules (understand, test, and review your code).
 - `SOURCE_OFFER.md` — GPL-2.0 corresponding-source availability statement,
