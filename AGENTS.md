@@ -272,7 +272,7 @@ Expected entries must match the values in `cache.nix` evaluated for the target's
 kernel version (`7.3.1` for the current baseline):
 
 - substituter: `(import ./cache.nix).urlFor "7.3.1"`, i.e.
-  `https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`
+  `https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/7.3.1`
 - key: `(import ./cache.nix).publicKey`
 
 If the corresponding kernel outputs are already in the local store, a

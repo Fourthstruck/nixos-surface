@@ -9,5 +9,5 @@
 
   releaseTagFor = version: version;
   urlFor = version:
-    "https://github.com/Fourthstruck/nixos-surface/releases/download/${version}";
+    "https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/${version}";
 }

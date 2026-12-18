@@ -1,7 +1,7 @@
 # nixos-surface-kernel-cache
 
-[![Build Surface kernel](https://github.com/Fourthstruck/nixos-surface/actions/workflows/build.yml/badge.svg)](https://github.com/Fourthstruck/nixos-surface/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/Fourthstruck/nixos-surface)](https://github.com/Fourthstruck/nixos-surface/releases/latest)
+[![Build Surface kernel](https://github.com/Fourthstruck/nixos-surface-kernel-cache/actions/workflows/build.yml/badge.svg)](https://github.com/Fourthstruck/nixos-surface-kernel-cache/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/Fourthstruck/nixos-surface-kernel-cache)](https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/latest)
 [![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
 A small public flake and NixOS module for precompiling the NixOS Surface-patched
@@ -59,7 +59,7 @@ them. See [Git fetch vs. binary cache downloads](#git-fetch-vs-binary-cache-down
 for the retrieval details.
 
 Questions or concerns about licensing and corresponding-source availability
-belong in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2).
+belong in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface-kernel-cache/discussions/2).
 
 ## Supported hardware
 
@@ -83,11 +83,11 @@ not tested every device on physical hardware.
 
 CI builds and cache-checks every target, but physical hardware testing is
 community-driven. If you boot the cached kernel on a Surface device, please
-[open a device testing report](https://github.com/Fourthstruck/nixos-surface/issues/new?template=device_testing.yml)
+[open a device testing report](https://github.com/Fourthstruck/nixos-surface-kernel-cache/issues/new?template=device_testing.yml)
 with your model, target name, `uname -r`, whether Nix substituted or compiled
 the kernel, and what works or fails. Reports are tracked with the
 `needs-testing` label:
-https://github.com/Fourthstruck/nixos-surface/issues?q=label%3Aneeds-testing
+https://github.com/Fourthstruck/nixos-surface-kernel-cache/issues?q=label%3Aneeds-testing
 
 A report is not required to use the cache, but it is the only way the project
 can record which devices have actually been verified.
@@ -213,7 +213,7 @@ tagged with each kernel version. For example, the `7.3.1` kernel release is
 served at:
 
 ```text
-https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1
+https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/7.3.1
 ```
 
 `module.nix` derives the release tag from the evaluated kernel version via
@@ -284,7 +284,7 @@ If upstream has no Surface kernel input changes, the updater exits without a
 commit or build. It never compiles a kernel itself and never switches the
 kernel source away from the stock `nixos-hardware` Surface-patched kernel. As
 with manual updates, physical hardware testing is still community-driven; use
-the [device testing report form](https://github.com/Fourthstruck/nixos-surface/issues/new?template=device_testing.yml)
+the [device testing report form](https://github.com/Fourthstruck/nixos-surface-kernel-cache/issues/new?template=device_testing.yml)
 after trying a new kernel.
 
 ### Git fetch vs. binary cache downloads
@@ -292,7 +292,7 @@ after trying a new kernel.
 GitHub Releases and git are separate delivery mechanisms for this repository:
 
 - `builtins.fetchGit` and flake inputs such as
-  `github:Fourthstruck/nixos-surface` pull repository **source only**
+  `github:Fourthstruck/nixos-surface-kernel-cache` pull repository **source only**
   (`module.nix`, `flake.nix`, `pins.nix`, and the build scripts). They cannot
   pull GitHub Release assets.
 - A release tag such as `7.3.1` is only a git tag marking source history. The
@@ -302,7 +302,7 @@ GitHub Releases and git are separate delivery mechanisms for this repository:
 - Nix obtains the prebuilt kernel binaries over HTTPS from the release URL as a
   binary cache substituter. `module.nix` configures the URL for the evaluated
   kernel version, for example
-  `https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`.
+  `https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/7.3.1`.
   Nix downloads `nix-cache-info`, `.narinfo`, and `.nar.xz` files from that URL
   when substituting.
 - To retrieve the corresponding source and build definitions, clone or
@@ -345,7 +345,7 @@ from [`pins.nix`](pins.nix) if the auto-updater has advanced them.
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/9aa1957a97793db1ac0df0b9f6a9d1da286a24f9";
     nixos-hardware.url = "github:NixOS/nixos-hardware/30df15cf202a5afb53eb10139ae6b8dc7ab2c920";
-    surface-kernel-cache.url = "github:Fourthstruck/nixos-surface";
+    surface-kernel-cache.url = "github:Fourthstruck/nixos-surface-kernel-cache";
   };
 
   outputs = { self, nixpkgs, nixos-hardware, surface-kernel-cache, ... }: {
@@ -375,7 +375,7 @@ new commits and kernel pin updates from this repository:
 ```nix
 let
   surfaceKernelCache = builtins.fetchGit {
-    url = "https://github.com/Fourthstruck/nixos-surface.git";
+    url = "https://github.com/Fourthstruck/nixos-surface-kernel-cache.git";
     ref = "main";
   };
 in
@@ -438,7 +438,7 @@ kernel version is `7.3.1`):
 ```nix
 nix.settings = {
   substituters = [
-    "https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1"
+    "https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/7.3.1"
   ];
   trusted-public-keys = [
     "fourthstruck-nixos-surface-1:HPVnriiA9wSGC5s3EL/BbfttAADPGYAzxW7d7Gr0LuA="
@@ -521,7 +521,7 @@ include `surface-pro-9`, `documentation`, `question`, `needs-testing`,
 `ai-assisted`, `good first issue`, and `help wanted`.
 
 For licensing and corresponding-source questions or concerns, comment in the
-[Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2)
+[Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface-kernel-cache/discussions/2)
 instead of opening an issue.
 
 ## AI attribution

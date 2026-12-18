@@ -24,7 +24,7 @@ Public copies of the corresponding source are available from those pinned
 upstream locations. If a pinned upstream source is no longer reachable, request
 the corresponding source through this repository's issue tracker and the
 maintainers will make it available. Questions or concerns about licensing can
-be raised in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface/discussions/2).
+be raised in the [Licensing concerns megathread](https://github.com/Fourthstruck/nixos-surface-kernel-cache/discussions/2).
 
 This written offer for corresponding source is valid for at least three years
 from the date a given prebuilt binary was published.
@@ -38,6 +38,6 @@ tag such as `7.3.1` identifies source history in git.
 Prebuilt kernel binaries, `LICENSE`, and this notice are GitHub Release assets.
 They are downloaded over HTTPS by Nix as a binary cache substituter (for example
 from
-`https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1`) and
+`https://github.com/Fourthstruck/nixos-surface-kernel-cache/releases/download/7.3.1`) and
 are not stored in git history. `git fetch` and `builtins.fetchGit` retrieve
 source only and cannot retrieve Release assets.
