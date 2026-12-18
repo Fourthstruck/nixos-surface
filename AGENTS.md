@@ -41,8 +41,19 @@ pipeline for the stock nixos-hardware Surface kernel.
   hardcode one contributor's account or one AI identity for everyone.
 - Keep cache metadata in `cache.nix` as the single source for the public key
   and versioned release URLs; CI and `module.nix` both evaluate it.
+- Keep the pin updater conservative. `.github/workflows/update-pins.yml` and
+  `scripts/update-pins.py` may only advance `pins.nix` when upstream
+  `nixos-hardware` changes the selected Surface kernel inputs, must keep the
+  configured `surface.kernelVersion` key, must never downgrade the pinned
+  kernel version, must validate all targets with `scripts/check-eval.sh` before
+  committing, and must dispatch `build.yml` after pushing because pushes made
+  with `GITHUB_TOKEN` do not trigger workflows.
 
 ## Current validated baseline
+
+The full-auto updater may advance the pins after this baseline was recorded.
+[`pins.nix`](pins.nix) is authoritative; the values below are the baseline
+validated on 2026-12-17:
 
 - Date: 2026-12-17
 - Nixpkgs: `9aa1957a97793db1ac0df0b9f6a9d1da286a24f9`
@@ -121,6 +132,28 @@ only the kernel's own derivation needs to match the cache.
   Nix imports.
 - `scripts/check-eval.sh`: fast flake evaluation check confirming every target
   package evaluates to a kernel with the expected name and Surface patches.
+- `scripts/update-pins.py`: daily updater helper that fetches the latest
+  `NixOS/nixos-hardware` `master` revision and its Surface module, parses the
+  selected `supportedKernels` entry and `linux-surface` patch pin, compares
+  them with the currently pinned revision, and (when they changed and the
+  version did not move backwards) fetches the latest `nixos-<stateVersion>`
+  Nixpkgs revision, computes both unpacked tarball hashes with
+  `nix-prefetch-url --unpack --type sha256`, and rewrites the revision, URL,
+  hash, and explanatory comments for the `nixpkgs` and `nixosHardware` blocks
+  in `pins.nix`. It does not commit, dispatch, or compile a kernel.
+- `.github/workflows/update-pins.yml`:
+  - Runs daily at 23:00 EST / 04:00 UTC (`schedule`; 00:00 EDT during daylight
+    saving time) and on `workflow_dispatch`, with `contents: write` and
+    `actions: write` permissions.
+  - Runs `scripts/update-pins.py`; if `pins.nix` changed, parses it, runs
+    `scripts/check-eval.sh`, and checks that the evaluated default kernel
+    version matches the upstream version before doing anything else.
+  - Commits the validated `pins.nix` change to `main` only if `main` has not
+    advanced since checkout, then dispatches `build.yml` for `main` so the new
+    versioned release cache is built. Failed validation leaves the working tree
+    uncommitted and fails the run for maintainer attention.
+  - Does not modify `surface.targets`, `surface.kernelVersion`, `cache.nix`,
+    releases, or consumer configurations.
 - `.github/workflows/build.yml`:
   - Triggers on pushes to `main` (excluding docs-only paths), pull requests,
     manual dispatch, and daily at 22:00 EST / 03:00 UTC (`schedule`; 23:00 EDT
@@ -179,7 +212,8 @@ $NIX eval --json \
   .#packages.x86_64-linux.linux-surface
 ```
 
-Expected for the current baseline:
+Expected for the 2026-12-17 baseline (auto-updates will change these values;
+inspect the evaluated package for the current pins):
 
 - `name`: `linux-7.3.1`
 - `drvPath`: `/nix/store/kp1j6jcw7fr69ll72h8qhkfggxsajp93-linux-7.3.1.drv`
@@ -292,6 +326,28 @@ version changes, a new release is created for that version; re-pinning patches
 or Nixpkgs within the same kernel version adds assets to that version's release.
 Old assets and old versioned releases stay available so systems pinned to older
 commits keep substituting.
+
+### Automatic updates
+
+`.github/workflows/update-pins.yml` checks upstream daily and runs
+`scripts/update-pins.py`. It updates `pins.nix` only when the selected
+`surface.kernelVersion` entry's kernel version, kernel hash, or `linux-surface`
+patch pin in upstream `nixos-hardware` `master` differs from the currently
+pinned `nixos-hardware` revision, and refuses to move to an older kernel
+version. It keeps the existing `surface.kernelVersion` key (`stable` or
+`longterm`) and the existing target list.
+
+When an update is needed, it picks the latest `nixos-<stateVersion>` branch
+revision of `NixOS/nixpkgs`, computes both tarball hashes, rewrites the
+`nixpkgs` and `nixosHardware` blocks in `pins.nix`, validates all targets with
+`scripts/check-eval.sh`, commits to `main` as `github-actions[bot]`, and
+dispatches `build.yml`. If validation fails, the workflow fails without
+committing; inspect the failed run and update pins manually or fix the updater.
+The updater can also be run manually with `workflow_dispatch` from the Actions
+tab.
+
+Manual steps remain the fallback for a planned option switch, an updater
+failure, or a specific upstream revision:
 
 1. Pick a matching Nixpkgs and nixos-hardware pair.
    - Find the Nixpkgs revision, e.g. from `nixos-version --json` on an updated

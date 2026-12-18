@@ -1,0 +1,76 @@
+name: Update Surface kernel pins
+
+on:
+  schedule:
+    # Daily at 23:00 EST (04:00 UTC); this is 00:00 EDT during daylight saving.
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: update-surface-kernel-pins
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update pins from upstream Surface kernel changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Check upstream and update pins
+        id: update
+        run: python3 scripts/update-pins.py
+
+      - name: Validate updated pins
+        if: steps.update.outputs.changed == 'true'
+        env:
+          EXPECTED_KERNEL_VERSION: ${{ steps.update.outputs.kernel_version }}
+        run: |
+          set -euo pipefail
+          nix-instantiate --parse pins.nix >/dev/null
+          scripts/check-eval.sh
+          evaluated_version="$(nix eval --extra-experimental-features nix-command \
+            --extra-experimental-features flakes --raw \
+            .#packages.x86_64-linux.default.version)"
+          test "$evaluated_version" = "$EXPECTED_KERNEL_VERSION"
+
+      - name: Commit and push pin update
+        if: steps.update.outputs.changed == 'true'
+        env:
+          KERNEL_VERSION: ${{ steps.update.outputs.kernel_version }}
+        run: |
+          set -euo pipefail
+          local_main="$(git rev-parse HEAD)"
+          remote_main="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [ "$remote_main" != "$local_main" ]; then
+            echo "::error::main advanced while the pin update was running; it was not pushed."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pins.nix
+          git commit -m "Update Surface kernel pins to Linux ${KERNEL_VERSION}"
+          git push origin HEAD:main
+
+      - name: Dispatch kernel build
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main

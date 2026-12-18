@@ -142,7 +142,10 @@ and the Surface Studio line) are not cache targets here.
 
 ## Current baseline
 
-Validated 2026-12-17:
+The pins are advanced automatically when upstream `nixos-hardware` changes the
+Surface kernel inputs (see [Automatic pin updates](#automatic-pin-updates)).
+[`pins.nix`](pins.nix) is always authoritative. The values below record the
+baseline validated on 2026-12-17 and are an example of the pinned inputs:
 
 | Component | Value |
 |---|---|
@@ -153,9 +156,9 @@ Validated 2026-12-17:
 | `hardware.microsoft-surface.kernelVersion` | `"stable"` (Surface-patched Linux `7.3.1`) |
 | Kernel outputs | `out`, `modules`, `dev` |
 
-All pins live in [`pins.nix`](pins.nix). For the current baseline every target
-evaluates to the same derivation, and the flake package, NixOS module,
-`default.nix`, and per-target flake packages all reference it.
+For the current pins every target evaluates to a kernel with the matching
+Surface patches, and the flake package, NixOS module, `default.nix`, and
+per-target flake packages all reference it.
 
 ## Repository layout
 
@@ -174,10 +177,15 @@ evaluates to the same derivation, and the flake package, NixOS module,
   plain Nix imports.
 - `scripts/check-eval.sh` — confirms every supported target evaluates to a
   Surface-patched kernel (evaluation only, no compile).
+- `scripts/update-pins.py` — checks upstream `nixos-hardware` for changed
+  Surface kernel inputs, updates `pins.nix`, and computes new source hashes.
 - `.github/workflows/build.yml` — validates every push/PR, manual dispatch,
   and the daily schedule; builds, signs, and publishes all supported target
   outputs when the release cache is missing or outdated, and queues follow-up
   runs when `main` advances during a long build.
+- `.github/workflows/update-pins.yml` — daily full-auto check of upstream
+  `nixos-hardware`; validates, commits, and pushes kernel pin updates to `main`
+  and dispatches `build.yml` to publish the new versioned cache.
 - `.github/ISSUE_TEMPLATE/` — bug, enhancement, hardware-support,
   device-testing, and kernel-pin issue forms with automatic category labels.
 - `CODE_OF_CONDUCT.md` — community expectations, including AI-assisted
@@ -190,7 +198,8 @@ evaluates to the same derivation, and the flake package, NixOS module,
 ## 1. How the CI binary cache works
 
 The workflow publishes a flat Nix binary cache as assets on the GitHub Release
-tagged with each kernel version. For the current `7.3.1` kernel:
+tagged with each kernel version. For example, the `7.3.1` kernel release is
+served at:
 
 ```text
 https://github.com/Fourthstruck/nixos-surface/releases/download/7.3.1
@@ -236,6 +245,36 @@ anything is missing or the signing key changed, the workflow signs, assembles,
 and uploads the assets to the release tagged with that kernel version. The
 first build on a fresh pin set takes a while; later pushes and scheduled runs
 with unchanged pins reuse the cache.
+
+### Automatic pin updates
+
+The [`update-pins.yml`](.github/workflows/update-pins.yml) workflow makes kernel
+updates full-auto. It runs daily at 23:00 EST / 04:00 UTC (00:00 EDT during
+daylight saving time), can be started manually with `workflow_dispatch`, and
+runs [`scripts/update-pins.py`](scripts/update-pins.py) to:
+
+1. Check the latest `NixOS/nixos-hardware` `master` revision for the selected
+   `surface.kernelVersion` option (`"stable"` by default).
+2. Compare its Surface kernel version, kernel source hash, and `linux-surface`
+   patch revision/hash with those in the currently pinned `nixos-hardware`
+   revision. Unrelated upstream changes are ignored.
+3. If the Surface inputs changed (and the version did not move backwards), pick
+   the latest `nixos-26.05` Nixpkgs revision, compute both unpacked tarball
+   hashes, and rewrite the pins and comments in `pins.nix`.
+4. Run `scripts/check-eval.sh` and confirm the evaluated default kernel version
+   matches the upstream version. If validation fails, nothing is committed.
+5. Commit the validated `pins.nix` change to `main` as `github-actions[bot]`
+   and dispatch `build.yml` for `main`, because pushes made with
+   `GITHUB_TOKEN` do not trigger new workflow runs. The dispatched build then
+   compiles, signs, and publishes the new paths to the release tagged with that
+   kernel version.
+
+If upstream has no Surface kernel input changes, the updater exits without a
+commit or build. It never compiles a kernel itself and never switches the
+kernel source away from the stock `nixos-hardware` Surface-patched kernel. As
+with manual updates, physical hardware testing is still community-driven; use
+the [device testing report form](https://github.com/Fourthstruck/nixos-surface/issues/new?template=device_testing.yml)
+after trying a new kernel.
 
 ### Git fetch vs. binary cache downloads
 
@@ -287,6 +326,9 @@ manage substituters yourself).
 
 ### Option A: Flake configuration
 
+The revisions below match the example baseline above; use the current values
+from [`pins.nix`](pins.nix) if the auto-updater has advanced them.
+
 ```nix
 {
   inputs = {
@@ -331,7 +373,7 @@ in
     "${surfaceKernelCache}/module.nix"
     # Keep the Surface hardware module pinned to the nixos-hardware revision in
     # this repository's pins.nix so the hardware tweaks match the cached kernel.
-    # ...your existing nixos-hardware import, pinned to 30df15cf202a5afb53eb10139ae6b8dc7ab2c920...
+    # ...your existing nixos-hardware import, pinned to that revision...
   ];
 
   hardware.surface-kernel-cache.enable = true;
@@ -379,7 +421,8 @@ explicit if a future target needs a separate cached kernel.
 ### Manual substituter configuration
 
 If you disable `configureSubstituter` or want to configure NixOS manually, use
-the release URL matching your kernel version (current baseline `7.3.1`):
+the release URL matching your kernel version (for example, when the pinned
+kernel version is `7.3.1`):
 
 ```nix
 nix.settings = {
@@ -406,20 +449,29 @@ sudo reboot
 uname -r
 ```
 
-`uname -r` should report `7.3.1` for the baseline above. If Nix starts
-compiling the kernel, check that the repository and the release tagged with
-that kernel version are public, the cache URL and public key are trusted, the
-module is enabled, and the release contains the expected
-`.narinfo`/`.nar.xz` assets.
+`uname -r` should report the kernel version pinned in [`pins.nix`](pins.nix)
+(for example, `7.3.1` for the baseline above). If Nix starts compiling the
+kernel, check that the repository and the release tagged with that kernel
+version are public, the cache URL and public key are trusted, the module is
+enabled, and the release contains the expected `.narinfo`/`.nar.xz` assets.
 
 ## 3. Updating pins
 
-When it is time to move to a newer kernel or nixos-hardware revision, update
-`pins.nix` and push; CI will compile and publish the new derivation to a release
-tagged with the new kernel version. See [`AGENTS.md`](AGENTS.md) for the full
-update and verification procedure. Keep old commits and old versioned releases
-available until consumers have switched, because changing any pin changes the
-kernel derivation and cache paths.
+Upstream kernel updates are full-auto. The scheduled
+[`update-pins.yml`](.github/workflows/update-pins.yml) workflow checks
+`NixOS/nixos-hardware` daily, updates `pins.nix` when the selected Surface
+kernel inputs change, validates all supported targets, commits to `main`, and
+dispatches `build.yml` to compile and publish the new versioned release. No
+manual action is needed for normal upstream kernel updates. You can also start
+the updater manually from the Actions tab with `workflow_dispatch`.
+
+For a manual pin change (for example, switching `surface.kernelVersion`,
+resolving an updater failure, or testing a specific upstream revision), edit
+`pins.nix` and push; CI will compile and publish the new derivation to a
+release tagged with the new kernel version. See [`AGENTS.md`](AGENTS.md) for
+the full update and verification procedure. Keep old commits and old versioned
+releases available until consumers have switched, because changing any pin
+changes the kernel derivation and cache paths.
 
 ## Trade-offs
 
@@ -432,6 +484,11 @@ kernel derivation and cache paths.
   the full stock Surface kernel, including all drivers and debug info, so a new
   pin's first CI build is long. All current Surface targets share one kernel
   derivation.
+- **Automated pin updates:** The updater follows `nixos-hardware` Surface kernel
+  changes automatically and CI validates evaluation, build, and signatures, but
+  physical hardware testing remains manual. Report results with the device
+  testing issue form, and revert the auto-commit if a kernel needs to be rolled
+  back.
 - **Out-of-tree kernel modules:** Packages such as ZFS or NVIDIA modules are
   built against the consumer's kernel package set and are not covered by this
   cache; they still compile locally if enabled.
