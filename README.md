@@ -1,5 +1,9 @@
 # nixos-surface-kernel-cache
 
+[![Build Surface kernel](https://github.com/Fourthstruck/nixos-surface/actions/workflows/build.yml/badge.svg)](https://github.com/Fourthstruck/nixos-surface/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/Fourthstruck/nixos-surface)](https://github.com/Fourthstruck/nixos-surface/releases/latest)
+[![License: GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
+
 A small public flake and NixOS module for precompiling the NixOS Surface-patched
 kernel in CI and publishing it to a GitHub Releases binary cache.
 

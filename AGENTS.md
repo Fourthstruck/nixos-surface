@@ -17,7 +17,7 @@ pipeline for the stock nixos-hardware Surface kernel.
 - Preserve the Surface-patched kernel from nixos-hardware. Do not switch to a
   mainline kernel as a workaround.
 - Never read, print, or commit secrets, Nix signing private keys, GitHub tokens,
-  or anyone's personal `/etc/nixos` contents (including `/etc/nixos/SECRETS`).
+  or private host configuration files.
 - Do not hardcode a signing private key or GitHub token in tracked files. CI
   uses GitHub secret `NIX_CACHE_SIGNING_KEY` and the automatic `GITHUB_TOKEN`.
   The public cache URL and public signing key in `cache.nix` are not secrets.
@@ -75,9 +75,10 @@ validated on 2026-12-17:
 - Signing key name: the public key identifier in `cache.nix`
 
 The package evaluation matches the kernel derivation that was previously
-compiled and booted on a Surface Pro 9 (out and modules outputs were already
-present locally). `dev` was not built locally; CI builds all outputs for every
-supported target with per-target packages (`nix build '.#linux-surface^*'`
+compiled and booted on the default target (`surface-pro-9`; `out` and `modules`
+outputs were already present). `dev` was not built locally; CI builds all
+outputs for every supported target with per-target packages
+(`nix build '.#linux-surface^*'`
 builds the default target; CI enumerates all target packages). All 35 targets
 currently evaluate to the same derivation because devices without a dedicated
 module use `microsoft/surface/common`, which is also imported by the dedicated
@@ -221,7 +222,7 @@ inspect the evaluated package for the current pins):
   patches, and no trim or custom config patch.
 
 Verify the non-flake module path evaluates to the same derivation. Use a
-minimal evaluation config that does not include any host secrets:
+minimal evaluation config with no private host data:
 
 ```sh
 nix-instantiate --eval --strict --raw -E '
